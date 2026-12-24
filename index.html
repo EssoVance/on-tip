@@ -129,13 +129,15 @@
         <div class="ioRow"><span>EFFECTIVE SLOT</span><b id="outSlot">—</b></div>
         <div class="ioRow"><span>PROJECTED TPS</span><b id="outTps">—</b></div>
         <div class="ioRow"><span>ON TIP?</span><b id="outTip">—</b></div>
-        <div class="ioRow"><span>BUG RISK (MODEL)</span><b id="outRisk">—</b></div>
+        <div class="ioRow"><span>AI-SIDE BUG RISK</span><b id="outRisk">—</b></div>
+        <div class="ioRow"><span>MAX CLIENT EXPOSURE</span><b id="outExposure">—</b></div>
         <div class="splitBar" id="splitBar"></div>
         <div class="splitLegend" id="splitLegend"></div>
       </div>
       <div class="panelNote">
-        Live inputs: Agave baseline slot time &amp; TPS from mainnet. Rattle latency model 420 ms raw &rarr; 112 ms at
-        8/8 SIMDs. Directional model, not a forecast.
+        Live inputs: Agave baseline slot time, TPS &amp; top-client stake share from mainnet. Rattle latency model
+        420 ms raw &rarr; 112 ms at 8/8 SIMDs. Exposure = live top-client share &times; human share. Directional model,
+        not a forecast.
       </div>
     </aside>
 

@@ -48,7 +48,7 @@ const ui = {
   kernelLine: $('kernelLine'), impactStamp: $('impactStamp'),
   aiRange: $('aiRange'), aiVal: $('aiVal'), sysRange: $('sysRange'), sysVal: $('sysVal'),
   proofSeg: $('proofSeg'), proofVal: $('proofVal'),
-  outSlot: $('outSlot'), outTps: $('outTps'), outTip: $('outTip'), outRisk: $('outRisk'),
+    outSlot: $('outSlot'), outTps: $('outTps'), outTip: $('outTip'), outRisk: $('outRisk'), outExposure: $('outExposure'),
   splitBar: $('splitBar'), splitLegend: $('splitLegend'),
   yellWrap: $('yellWrap'), yellBtn: $('yellBtn'), yellLevel: $('yellLevel'), yellLabel: $('yellLabel'),
   backToMapBtn: $('backToMapBtn'), micBtn: $('micBtn'),
@@ -795,15 +795,18 @@ function renderMapHud(p) {
   ui.hStake.textContent = `${(p.stake.activeSol / 1e6).toFixed(1)}M SOL`;
   ui.hNakamoto.textContent = fmt(p.nakamoto33);
   ui.hEpoch.textContent = `${p.epoch} · ${p.epochProgressPct.toFixed(0)}%`;
+  ui.hValidators.title = `${p.validators.active} active · ${p.validators.delinquent} delinquent (${p.validators.delinquentStakePct}% of stake) · ${p.clientJoin.joinedValidators}/${p.clientJoin.totalValidators} joined to gossip client software`;
   updateDistrictShares(p);
   renderLegend(p);
 }
 
-const DEFAULT_INSPECTOR = '<span class="inspHint">Hover or tap a tower to inspect a real validator — stake, client, commission, version, status.</span>';
+const DEFAULT_INSPECTOR = '<span class="inspHint">Hover or tap a tower to inspect a real validator — stake, client, commission, version, tip lag, status.</span>';
 
 function renderInspector(entry) {
   if (!entry) { ui.inspectorBody.innerHTML = DEFAULT_INSPECTOR; return; }
   const col = entry.delinquent ? '#ff4d4d' : entry.districtColor || '#8fe8ff';
+  const lag = entry.lagSlots;
+  const lagTxt = lag == null ? '—' : lag <= 0 ? 'at tip · 0 slots' : `${fmt(lag)} slot${lag === 1 ? '' : 's'} behind`;
   ui.inspectorBody.innerHTML =
     `<div class="inspClient"><span class="legDot" style="background:${col}"></span>${esc(entry.client)}</div>` +
     `<div class="inspStake">${fmt(entry.stakeSol)} SOL</div>` +
@@ -811,6 +814,7 @@ function renderInspector(entry) {
     `<div class="inspRow"><span>Node</span><b>${esc(entry.id)}</b></div>` +
     `<div class="inspRow"><span>Commission</span><b>${entry.commission}%</b></div>` +
     `<div class="inspRow"><span>Version</span><b>${esc(entry.version || '—')}</b></div>` +
+    `<div class="inspRow"><span>Tip lag</span><b>${lagTxt}</b></div>` +
     `<div class="inspRow"><span>Status</span><b>${entry.delinquent ? 'DELINQUENT' : 'ACTIVE'}</b></div>` +
     `<span class="${entry.delinquent ? 'badgeDel' : 'badgeLive'}">${entry.delinquent ? 'DELINQUENT · MISSING VOTES' : 'ON TIP · VOTING'}</span>`;
 }
@@ -866,6 +870,17 @@ function renderImpact() {
 
   ui.outRisk.textContent = `${sim.bugRisk.toFixed(1)} / 100`;
   ui.outRisk.className = sim.bugRisk < 5 ? 'good' : sim.bugRisk < 20 ? 'warn' : 'bad';
+  ui.outRisk.title = `Modeled risk introduced by the AI side: share × base(off=100, AnTT=38, AnTT+QA=10) ÷ √systems`;
+
+  if (sim.largestClient.id) {
+    ui.outExposure.textContent = `${sim.maxClientExposurePct.toFixed(1)}% of stake`;
+    ui.outExposure.className = sim.maxClientExposurePct < 25 ? 'good' : sim.maxClientExposurePct < 40 ? 'warn' : 'bad';
+    ui.outExposure.title = `Live top client: ${sim.largestClient.id} · ${sim.largestClient.stakePct.toFixed(1)}% of stake. Model: top-client share × human share (${100 - sim.params.ai}%). Adding an independent AI share shrinks single-implementation exposure.`;
+  } else {
+    ui.outExposure.textContent = '—';
+    ui.outExposure.className = '';
+    ui.outExposure.title = '';
+  }
 
   const segs = [];
   const humans = 100 - sim.params.ai;

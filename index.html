@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>ON TIP — live 3D map of Solana's validator network + Rattle client sim</title>
+  <meta name="description" content="A live 3D map of Solana's validators: every tower is a real validator sized by stake and colored by client software. Insert an AI-built Rattle client, yell at its agents to add SIMDs, and keep it on tip. Live mainnet data. No wallet." />
+  <meta property="og:title" content="ON TIP — the live 3D Solana validator network" />
+  <meta property="og:description" content="Real validators, real stake, real client software — in a live 3D map. Drop in an AI-built Rattle client, yell at its agents to add SIMDs, and keep it on tip." />
+  <meta property="og:image" content="https://on-tip.vercel.app/og.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="ON TIP — the live 3D Solana validator network" />
+  <meta name="twitter:description" content="Real validators, real stake, real client software — in a live 3D map. Drop in an AI-built Rattle client and yell at its agents to add SIMDs." />
+  <meta name="twitter:image" content="https://on-tip.vercel.app/og.png" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='42' fill='%2305070d' stroke='%233fd8ff' stroke-width='8'/><circle cx='50' cy='50' r='14' fill='%23ff8a2a'/></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div id="floats"></div>
+
+  <!-- TOP BAR -->
+  <header id="topbar">
+    <div class="brand">
+      <span class="brandMark"><span class="markDot"></span></span>
+      <span class="brandName">ON TIP</span>
+      <span class="brandSub">SOLANA CLIENT NETWORK</span>
+    </div>
+    <div class="topRight">
+      <button id="livePill" class="livePill" title="Click to refresh"><span class="dot"></span><span id="liveText">connecting…</span></button>
+      <button id="muteBtn" class="miniBtn" title="Mute sound">&#128266;</button>
+    </div>
+  </header>
+
+  <!-- ================= LIVE MAP HUD ================= -->
+  <div id="mapHud">
+    <div id="metricStrip" class="metricStrip">
+      <div class="mCell"><span>SLOT</span><b id="hSlot">—</b></div>
+      <div class="mCell"><span>TPS AVG</span><b id="hTps">—</b></div>
+      <div class="mCell"><span>SLOT TIME</span><b id="hSlotMs">—</b></div>
+      <div class="mCell"><span>VALIDATORS</span><b id="hValidators">—</b></div>
+      <div class="mCell"><span>ACTIVE STAKE</span><b id="hStake">—</b></div>
+      <div class="mCell"><span>NAKAMOTO 33%</span><b id="hNakamoto">—</b></div>
+      <div class="mCell"><span>EPOCH</span><b id="hEpoch">—</b></div>
+    </div>
+
+    <aside id="leftPanel" class="panel">
+      <div class="panelHead">CLIENT DISTRICTS <span id="legendStamp">live stake-weighted</span></div>
+      <div id="legend" class="legend"></div>
+      <div class="panelNote">
+        Each tower is a real validator. Height = staked SOL. Color = reported client software, joined from
+        vote-account stake to gossip node. Drag to orbit · scroll/pinch to zoom · click a tower.
+      </div>
+    </aside>
+
+    <aside id="inspector" class="panel inspector">
+      <div class="panelHead">VALIDATOR INSPECTOR</div>
+      <div id="inspectorBody" class="inspBody">Hover or tap a tower to inspect a real validator.</div>
+    </aside>
+
+    <div id="mapCta" class="mapCta">
+      <button id="insertBtn" class="btn primary big">INSERT RATTLE CLIENT &rarr;</button>
+      <div class="ctaSub">yell at its agents to add SIMDs &middot; keep it on tip &middot; see the live network impact</div>
+    </div>
+  </div>
+
+  <!-- ================= RATTLE SIM HUD ================= -->
+  <div id="rattleHud" class="hidden">
+    <div id="rattleBench" class="bench">
+      <div class="brandRow">
+        <span class="brandName">RATTLE CLIENT SIM</span>
+        <span id="stageTag">STAGE 1 &middot; BEAT RUST &middot; SIMD 0/8</span>
+      </div>
+      <div class="benchTop">
+        <span id="mainStat">420 ms</span>
+        <span id="targetLbl">RUST 120 ms</span>
+      </div>
+      <div class="bar" id="bar">
+        <div id="barFill"></div>
+        <div class="marker"><span>RUST</span></div>
+      </div>
+      <div id="status">the agents suck at performance &mdash; Agave is at 120 ms</div>
+      <div class="simds" id="simds">
+        <span class="chip">AVX-512</span>
+        <span class="chip">branchless</span>
+        <span class="chip">unroll 8x</span>
+        <span class="chip">inline asm</span>
+        <span class="chip">zero-copy</span>
+        <span class="chip">no bounds check</span>
+        <span class="chip">f32x16</span>
+        <span class="chip">sbpf opt</span>
+      </div>
+      <div class="kernelLine" id="kernelLine">REAL KERNEL BENCH &middot; measuring on this device&hellip;</div>
+    </div>
+
+    <aside id="impactPanel" class="panel impact">
+      <div class="panelHead">NETWORK IMPACT <span id="impactStamp">live baseline</span></div>
+      <div class="impactCtrl">
+        <div class="ctrlTop"><span>AI CLIENT STAKE SHARE</span><b id="aiVal">20%</b></div>
+        <input type="range" id="aiRange" min="0" max="50" step="1" value="20" />
+      </div>
+      <div class="impactCtrl">
+        <div class="ctrlTop"><span>PROVING SYSTEMS (N AI CLIENTS)</span><b id="sysVal">3</b></div>
+        <input type="range" id="sysRange" min="1" max="5" step="1" value="3" />
+      </div>
+      <div class="impactCtrl">
+        <div class="ctrlTop"><span>VERIFICATION</span><b id="proofVal">AnTT + adversarial QA</b></div>
+        <div class="seg" id="proofSeg">
+          <button data-proof="off">OFF</button>
+          <button data-proof="antt">AnTT</button>
+          <button data-proof="antt-qa">AnTT + QA</button>
+        </div>
+      </div>
+      <div class="impactOut">
+        <div class="ioRow"><span>EFFECTIVE SLOT</span><b id="outSlot">—</b></div>
+        <div class="ioRow"><span>PROJECTED TPS</span><b id="outTps">—</b></div>
+        <div class="ioRow"><span>ON TIP?</span><b id="outTip">—</b></div>
+        <div class="ioRow"><span>BUG RISK (MODEL)</span><b id="outRisk">—</b></div>
+        <div class="splitBar" id="splitBar"></div>
+        <div class="splitLegend" id="splitLegend"></div>
+      </div>
+      <div class="panelNote">
+        Live inputs: Agave baseline slot time &amp; TPS from mainnet. Rattle latency model 420 ms raw &rarr; 112 ms at
+        8/8 SIMDs. Directional model, not a forecast.
+      </div>
+    </aside>
+
+    <div id="yellWrap" class="hidden">
+      <div id="yellBtn"><div id="yellLevel"></div><span id="yellLabel">HOLD TO YELL — SPACE / TAP</span></div>
+      <div id="yellSub">hold anywhere on screen &middot; or enable mic and yell for real</div>
+    </div>
+
+    <div id="rattleActions">
+      <button id="backToMapBtn" class="btn small">&larr; LIVE MAP</button>
+      <button id="micBtn" class="btn small">&#127908; MIC</button>
+    </div>
+  </div>
+
+  <!-- RATTLE INTRO MODAL -->
+  <div id="rattleIntro" class="overlay hidden">
+    <div class="modal">
+      <div class="kicker">RATTLE CLIENT &middot; AI-BUILT SOLANA CLIENT</div>
+      <h2>Insert an AI-built client<br /><span class="grad">into the live network.</span></h2>
+      <p class="modalDesc">
+        <b>Stage 1 — beat Rust.</b> Yell at the four agents to add SIMDs. The client benchmark drops from 420 ms to
+        112 ms, under Rust's 120 ms. Every SIMD step switches a real JavaScript kernel that is benchmarked on your
+        device.<br /><br />
+        <b>Stage 2 — stay on tip.</b> Blocks arrive; keep yelling or the client falls behind the tip. Then see what
+        happens to the real network at your chosen AI stake share, proving systems and verification mode.
+      </p>
+      <div class="btns">
+        <button id="startRattleBtn" class="btn primary">START RATTLE SIM</button>
+        <button id="cancelRattleBtn" class="btn">BACK TO LIVE MAP</button>
+      </div>
+      <div class="modalFine">No wallet. No token. Just a client, live mainnet data, and yelling.</div>
+    </div>
+  </div>
+
+  <!-- STAGE TRANSITION MODAL -->
+  <div id="midModal" class="overlay hidden">
+    <div class="modal">
+      <div class="kicker">STAGE 1 CLEARED</div>
+      <h2>Rust beaten.</h2>
+      <div class="modalStat" id="midStats">Rattle 112 ms &middot; Rust 120 ms &middot; 8/8 SIMDs</div>
+      <p class="modalDesc">
+        Next: keep the client on tip. Blocks arrive and the live chain keeps moving — stay loud or lag builds up.
+        Hold lag under 2 for 18 seconds to finish the run.
+      </p>
+      <div class="btns">
+        <button id="nextStageBtn" class="btn primary">STAGE 2 — STAY ON TIP</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FINAL REPORT -->
+  <div id="finalReport" class="overlay hidden">
+    <div class="modal reportModal">
+      <div class="kicker">RATTLE SIM &middot; FINAL REPORT</div>
+      <h2>On tip.</h2>
+      <div class="stageCard">
+        <div class="reportRow"><span class="tick">&#10003;</span><span class="rname">Beat Rust</span><span class="rval">Rattle 112 ms &middot; Rust 120 ms</span></div>
+        <div class="reportRow"><span class="tick">&#10003;</span><span class="rname">Stayed on tip</span><span class="rval" id="rTip">18.0s &middot; lag under 2</span></div>
+        <div class="reportRow"><span class="tick">&#10003;</span><span class="rname">Kernel bench</span><span class="rval" id="rKernel">measuring&hellip;</span></div>
+        <div class="reportRow"><span class="tick">&#10003;</span><span class="rname">Stake split</span><span class="rval" id="rSplit">3 human clients 80% &middot; 3 AI provers 20%</span></div>
+        <div class="reportRow"><span class="tick">&#10003;</span><span class="rname">Critical network bugs</span><span class="rval">0</span></div>
+      </div>
+      <div id="winStats" class="winStats"></div>
+      <div id="winRating" class="winRating"></div>
+      <div class="btns">
+        <button id="postXBtn" class="btn primary">POST ON X</button>
+        <button id="copyBtn" class="btn">COPY RESULT</button>
+        <button id="againBtn" class="btn">RUN IT AGAIN</button>
+        <button id="liveMapBtn" class="btn">BACK TO LIVE MAP</button>
+      </div>
+    </div>
+  </div>
+
+  <footer id="credit">
+    built by <a href="https://x.com/EssoVance" target="_blank" rel="noopener">@EssoVance</a><span class="footLong"> &middot; live data: Solana mainnet JSON-RPC
+    &middot; positions, stakes and clients are real; Rattle projections are a disclosed model</span> &middot; no wallet &middot; no token
+  </footer>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

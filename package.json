@@ -1,0 +1,10 @@
+{
+  "name": "on-tip",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "description": "ON TIP — a live 3D map of Solana's validator network, with an AI-built Rattle client you insert, yell at to add SIMDs, and keep on tip.",
+  "engines": {
+    "node": ">=20"
+  }
+}

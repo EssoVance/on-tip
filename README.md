@@ -49,7 +49,7 @@ SOLANA_RPC_URL_2=https://mainnet.helius-rpc.com/?api-key=KEY2
 SOLANA_RPC_URL_3=https://mainnet.helius-rpc.com/?api-key=KEY3
 ```
 
-`SOLANA_RPC_URL` also accepts a comma-separated list. Endpoint order is env keys → PublicNode → api.mainnet-beta. Private keys get a 2.2s slice and public fallbacks 5s inside a 9s budget, so a dead or quota-capped key fails over instead of starving the request; if everything fails the last cached pulse is served stale. Keep any key server-side; never put it in client code or commit it.
+`SOLANA_RPC_URL` also accepts a comma-separated list. Endpoint order is env keys → PublicNode → api.mainnet-beta. Private keys are queried as five parallel single RPC calls (faster than one 1.6 MB batch on Helius) with a 4s slice; public fallbacks use the batch with a 4.5s slice inside a 9.2s budget, so a dead or quota-capped key fails over instead of starving the request; if everything fails the last cached pulse is served stale. Keep any key server-side; never put it in client code or commit it.
 
 ## Stack
 

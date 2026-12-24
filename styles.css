@@ -17,7 +17,7 @@
   --sans: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif;
 }
 * { box-sizing: border-box; }
-html, body { height: 100%; }
+html, body { height: 100%; overscroll-behavior: none; }
 body {
   margin: 0;
   overflow: hidden;
@@ -34,7 +34,7 @@ a:hover { text-decoration: underline; }
 .hidden { display: none !important; }
 .mono { font-family: var(--mono); }
 
-#scene { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 #floats { position: fixed; inset: 0; pointer-events: none; z-index: 24; overflow: hidden; }
 
 /* ---------------- top bar ---------------- */
@@ -70,21 +70,25 @@ a:hover { text-decoration: underline; }
   font-family: var(--mono); font-size: 9.5px; letter-spacing: 1.8px; color: var(--muted);
   border-left: 1px solid var(--line); padding-left: 9px;
 }
-.topRight { display: flex; align-items: center; gap: 8px; }
+.topRight { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .livePill {
-  display: inline-flex; align-items: center; gap: 8px;
+  display: inline-flex; align-items: center; gap: 8px; min-width: 0;
   font-family: var(--mono); font-size: 10.5px; font-weight: 700; letter-spacing: 0.8px;
   color: #b7f5c8; background: rgba(10, 24, 18, 0.72);
   border: 1px solid rgba(90, 230, 150, 0.28); border-radius: 999px; padding: 7px 12px;
   cursor: pointer; white-space: nowrap;
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
 }
+.livePill .dot { flex: 0 0 auto; }
 .livePill:hover { border-color: rgba(120, 255, 170, 0.55); }
 .livePill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px rgba(125, 255, 155, 0.9); animation: pulse 1.8s infinite; }
 .livePill.stale { color: #ffd9a6; border-color: rgba(255, 180, 94, 0.4); background: rgba(28, 20, 8, 0.72); }
 .livePill.stale .dot { background: #ffb45e; box-shadow: 0 0 10px rgba(255, 180, 94, 0.9); animation: none; }
 .livePill.off { color: #ffc2bb; border-color: rgba(255, 106, 90, 0.42); background: rgba(30, 10, 10, 0.72); }
 .livePill.off .dot { background: var(--red); box-shadow: 0 0 10px rgba(255, 106, 90, 0.9); animation: none; }
+.livePill.paused { color: #c2cde6; border-color: rgba(140, 160, 205, 0.35); background: rgba(16, 22, 40, 0.8); }
+.livePill.paused .dot { background: #8c9fc6; box-shadow: none; animation: none; }
+#liveText { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 .miniBtn {
   width: 38px; height: 38px; border-radius: 50%;
@@ -176,7 +180,7 @@ a:hover { text-decoration: underline; }
 .badgeDel { display: inline-block; margin-top: 8px; padding: 3px 7px; border-radius: 6px; background: rgba(255, 80, 70, 0.16); border: 1px solid rgba(255, 106, 90, 0.45); color: #ff9d90; font-size: 9px; letter-spacing: 1px; }
 .badgeLive { display: inline-block; margin-top: 8px; padding: 3px 7px; border-radius: 6px; background: rgba(90, 255, 150, 0.12); border: 1px solid rgba(125, 255, 155, 0.35); color: var(--green); font-size: 9px; letter-spacing: 1px; }
 
-.mapCta { left: 50%; bottom: 32px; transform: translateX(-50%); text-align: center; z-index: 22; width: max-content; max-width: 94vw; }
+.mapCta { left: 50%; bottom: calc(32px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); text-align: center; z-index: 22; width: max-content; max-width: 94vw; }
 .ctaSub { margin-top: 9px; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.4px; color: #9fb2d8; text-shadow: 0 2px 8px #000; }
 
 /* ---------------- RATTLE SIM HUD ---------------- */
@@ -247,7 +251,7 @@ input[type="range"] { width: 100%; accent-color: #ff9a2a; height: 22px; cursor: 
 .dotA { background: #ff9a3c; }
 
 #yellWrap {
-  left: 50%; bottom: 34px; transform: translateX(-50%);
+  left: 50%; bottom: calc(34px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
   z-index: 26; display: flex; flex-direction: column; align-items: center;
   pointer-events: none; width: min(92vw, 520px);
 }
@@ -282,13 +286,14 @@ input[type="range"] { width: 100%; accent-color: #ff9a2a; height: 22px; cursor: 
 /* ---------------- overlays / modals ---------------- */
 .overlay {
   position: fixed; inset: 0; z-index: 60;
-  display: flex; align-items: center; justify-content: center;
+  display: flex; align-items: flex-start; justify-content: center;
   padding: 20px; overflow-y: auto;
   background: radial-gradient(circle at 50% 35%, rgba(18, 36, 84, 0.55), rgba(3, 5, 10, 0.88));
   backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px);
 }
 .modal {
   width: min(650px, 100%);
+  margin: auto;
   background: rgba(8, 12, 24, 0.9);
   border: 1px solid rgba(110, 170, 255, 0.25);
   border-radius: 18px;
@@ -328,7 +333,7 @@ input[type="range"] { width: 100%; accent-color: #ff9a2a; height: 22px; cursor: 
 .winRating { color: var(--gold); font-family: var(--mono); font-size: 11px; font-weight: 800; letter-spacing: 2.2px; text-transform: uppercase; }
 
 #credit {
-  position: fixed; bottom: 7px; left: 0; width: 100%; text-align: center;
+  position: fixed; bottom: calc(7px + env(safe-area-inset-bottom, 0px)); left: 0; width: 100%; text-align: center;
   font-size: 10px; letter-spacing: 0.3px; color: #6c7da1; z-index: 15; pointer-events: none; padding: 0 12px;
 }
 #credit a { color: #8fc7ff; pointer-events: auto; }
@@ -341,7 +346,7 @@ input[type="range"] { width: 100%; accent-color: #ff9a2a; height: 22px; cursor: 
   #rattleBench { top: 58px; left: 50%; width: min(720px, calc(100vw - 24px)); }
   #rattleActions { top: 58px; right: 10px; }
   #rattleActions .btn.small { padding: 7px 8px; font-size: 9.5px; }
-  .mapCta { bottom: 48px; }
+  .mapCta { bottom: calc(48px + env(safe-area-inset-bottom, 0px)); }
   .btn.big { padding: 14px 22px; font-size: 13.5px; }
   .ctaSub { font-size: 9.5px; }
   .mCell { padding: 0 10px; }
@@ -350,9 +355,83 @@ input[type="range"] { width: 100%; accent-color: #ff9a2a; height: 22px; cursor: 
   .reportRow { grid-template-columns: 18px 1fr; }
   .reportRow .rval { grid-column: 2; text-align: left; }
   #rattleBench { margin-top: 34px; }
-  #yellWrap { bottom: 52px; }
+  #yellWrap { bottom: calc(52px + env(safe-area-inset-bottom, 0px)); }
   .kernelLine { white-space: normal; line-height: 1.45; }
   #stageTag { letter-spacing: 0.4px; }
-  #credit { white-space: nowrap; font-size: 9.5px; bottom: 6px; }
+  #credit { white-space: nowrap; font-size: 9.5px; bottom: calc(6px + env(safe-area-inset-bottom, 0px)); }
   .footLong { display: none; }
+}
+
+/* small phones */
+@media (max-width: 480px) {
+  #topbar { padding: 10px 12px; gap: 8px; }
+  .brand { gap: 7px; }
+  .brandMark { width: 20px; height: 20px; }
+  .brandName { font-size: 13.5px; letter-spacing: 1.8px; }
+  .livePill { padding: 6px 9px; font-size: 9.5px; gap: 6px; }
+  .miniBtn { width: 34px; height: 34px; font-size: 14px; }
+  .brandRow .brandName { display: none; }
+  .metricStrip { top: 54px; }
+  #rattleBench { top: 54px; margin-top: 32px; }
+  #rattleActions { top: 54px; }
+  #status { white-space: normal; height: auto; line-height: 1.35; padding: 0 4px; }
+  .modal h2 { font-size: clamp(28px, 8.4vw, 40px); }
+  .btn { padding: 10px 14px; font-size: 12.5px; }
+  .btns { gap: 8px; }
+}
+@media (max-width: 360px) {
+  .brandName { font-size: 12px; letter-spacing: 1.2px; }
+  .livePill { font-size: 9px; padding: 6px 8px; letter-spacing: 0.4px; }
+  .miniBtn { width: 32px; height: 32px; }
+  .chip { font-size: 8px; padding: 3px 5px; }
+  .ctaSub { font-size: 9px; }
+}
+
+/* short viewports: landscape phones, small laptop/TV windows */
+@media (max-height: 480px) {
+  #topbar { padding-top: 8px; padding-bottom: 8px; }
+  #yellSub { display: none; }
+  #yellWrap { bottom: calc(40px + env(safe-area-inset-bottom, 0px)); }
+  .mapCta { bottom: calc(40px + env(safe-area-inset-bottom, 0px)); }
+  #rattleBench { margin-top: 28px; padding-top: 8px; padding-bottom: 7px; }
+  #rattleBench .simds { margin-top: 4px; }
+  #rattleBench .kernelLine { margin-top: 5px; }
+  .metricStrip { top: 50px; }
+  #rattleActions { top: 48px; }
+  .modal { padding: 16px 16px 14px; }
+  .modal h2 { font-size: 30px; margin-bottom: 8px; }
+  .modalDesc { font-size: 12.5px; line-height: 1.5; margin: 6px 0 10px; }
+  .overlay { padding: 12px; }
+}
+
+/* large displays / TV */
+@media (min-width: 1700px) {
+  .mCell { padding: 0 18px; }
+  .mCell span { font-size: 9.5px; }
+  .mCell b { font-size: 17.5px; }
+  .metricStrip { padding: 10px 6px; }
+  #leftPanel { width: 332px; top: 150px; max-height: calc(100vh - 270px); }
+  #inspector { width: 332px; top: 150px; max-height: calc(100vh - 270px); }
+  #impactPanel { width: 344px; top: 150px; }
+  .panelHead { font-size: 11px; }
+  .legName { font-size: 12.5px; }
+  .legSub { font-size: 9.5px; }
+  .legShare { font-size: 13px; }
+  .inspBody { font-size: 12px; }
+  .inspStake { font-size: 26px; }
+  .ioRow { font-size: 11px; }
+  .ctrlTop { font-size: 10px; }
+  .panelNote { font-size: 11px; }
+  .ctaSub { font-size: 12px; }
+  .btn.big { padding: 18px 38px; font-size: 17px; }
+  #credit { font-size: 11px; }
+  #rattleBench { left: calc((100vw - 372px) / 2); width: min(860px, calc(100vw - 404px)); padding: 13px 18px 12px; }
+  #mainStat { font-size: 34px; }
+  #stageTag { font-size: 11px; }
+  #status { font-size: 13.5px; }
+  .chip { font-size: 9.5px; padding: 4px 8px; }
+  .kernelLine { font-size: 10px; }
+  #rattleActions .btn.small { padding: 9px 13px; font-size: 11px; }
+  #yellBtn { max-width: 460px; padding: 17px 28px; font-size: 16px; }
+  #yellSub { font-size: 11.5px; }
 }

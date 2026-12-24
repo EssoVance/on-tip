@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>ON TIP — live 3D map of Solana's validator network + Rattle client sim</title>
   <meta name="description" content="A live 3D map of Solana's validators: every tower is a real validator sized by stake and colored by client software. Insert an AI-built Rattle client, yell at its agents to add SIMDs, and keep it on tip. Live mainnet data. No wallet." />
   <meta property="og:title" content="ON TIP — the live 3D Solana validator network" />
@@ -41,7 +41,7 @@
       <span class="brandSub">SOLANA CLIENT NETWORK</span>
     </div>
     <div class="topRight">
-      <button id="livePill" class="livePill" title="Click to refresh"><span class="dot"></span><span id="liveText">connecting…</span></button>
+      <button id="livePill" class="livePill" title="Click to refresh. Polling pauses automatically when this tab is hidden or unfocused."><span class="dot"></span><span id="liveText">connecting…</span></button>
       <button id="muteBtn" class="miniBtn" title="Mute sound">&#128266;</button>
     </div>
   </header>
@@ -158,11 +158,12 @@
       <div class="kicker">RATTLE CLIENT &middot; AI-BUILT SOLANA CLIENT</div>
       <h2>Insert an AI-built client<br /><span class="grad">into the live network.</span></h2>
       <p class="modalDesc">
-        <b>Stage 1 — beat Rust.</b> Yell at the four agents to add SIMDs. The client benchmark drops from 420 ms to
+        <b>Stage 1 — beat Rust.</b> Yell at the four agents to add SIMDs. In the model the client drops from 420 ms to
         112 ms, under Rust's 120 ms. Every SIMD step switches a real JavaScript kernel that is benchmarked on your
         device.<br /><br />
-        <b>Stage 2 — stay on tip.</b> Blocks arrive; keep yelling or the client falls behind the tip. Then see what
-        happens to the real network at your chosen AI stake share, proving systems and verification mode.
+        <b>Stage 2 — stay on tip.</b> Blocks arrive; keep yelling or the client falls behind the tip. Then see what the
+        model says happens to the network at your chosen AI stake share, proving systems and verification mode.
+        Rattle numbers are a disclosed model, not a real client run.
       </p>
       <div class="btns">
         <button id="startRattleBtn" class="btn primary">START RATTLE SIM</button>

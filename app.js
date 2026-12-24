@@ -73,7 +73,12 @@ const state = {
 };
 
 function esc(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 function fmt(n, d = 0) {
   const v = Number(n);
@@ -94,16 +99,42 @@ function signed(v, d = 1) {
 // ---------------------------------------------------------------------------
 // LIVE DATA
 // ---------------------------------------------------------------------------
-async function fetchDirect() {
+// Live polling only runs while this tab is visible AND focused. Hidden tab, minimized window,
+// another tab, another app or an unfocused window => in-flight request is aborted and polling stops.
+const live = {
+  focused: typeof document.hasFocus === 'function' ? document.hasFocus() : true,
+  timer: null,
+  ctrl: null,
+  audioPaused: false,
+  reducedMotion: !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches),
+};
+
+function isViewing() {
+  return !document.hidden && document.visibilityState === 'visible' && live.focused;
+}
+
+function schedulePulse() {
+  if (live.timer) { clearTimeout(live.timer); live.timer = null; }
+  if (!isViewing()) return;
+  live.timer = setTimeout(() => {
+    live.timer = null;
+    if (isViewing()) fetchPulse();
+    else schedulePulse();
+  }, 5000);
+}
+
+async function fetchDirect(extSignal) {
   let lastErr = null;
   const body = JSON.stringify(RPC_METHODS.map(([method, params], i) => ({ jsonrpc: '2.0', id: i + 1, method, params })));
   for (const ep of RPC_ENDPOINTS) {
+    if (extSignal && extSignal.aborted) throw new Error('aborted');
+    const ctrl = new AbortController();
+    const onAbort = () => ctrl.abort();
+    if (extSignal) extSignal.addEventListener('abort', onAbort, { once: true });
+    const to = setTimeout(() => ctrl.abort(), 12000);
     try {
-      const ctrl = new AbortController();
-      const to = setTimeout(() => ctrl.abort(), 12000);
       const started = performance.now();
       const res = await fetch(ep, { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: ctrl.signal });
-      clearTimeout(to);
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const arr = await res.json();
       if (!Array.isArray(arr)) throw new Error('batch not supported');
@@ -121,29 +152,37 @@ async function fetchDirect() {
       return p;
     } catch (err) {
       lastErr = err;
+    } finally {
+      clearTimeout(to);
+      if (extSignal) extSignal.removeEventListener('abort', onAbort);
     }
   }
   throw lastErr || new Error('all RPC endpoints failed');
 }
 
 async function fetchPulse() {
-  if (state.fetching) return;
+  if (state.fetching || !isViewing()) return;
   state.fetching = true;
+  const ctrl = new AbortController();
+  live.ctrl = ctrl;
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, 8000);
   try {
     let p = null;
     if (!location.port) {
       try {
-        const ctrl = new AbortController();
-        const to = setTimeout(() => ctrl.abort(), 6500);
         const res = await fetch('/api/pulse', { signal: ctrl.signal, headers: { accept: 'application/json' } });
-        clearTimeout(to);
         if (res.ok) {
           const j = await res.json();
           if (j && j.ok !== false && j.slot) p = j;
         }
-      } catch (err) { /* static host -> direct RPC */ }
+      } catch (err) {
+        if (ctrl.signal.aborted && !timedOut) return;
+        /* static host or proxy error -> direct RPC */
+      }
     }
-    if (!p) p = await fetchDirect();
+    if (!p) p = await fetchDirect(ctrl.signal);
+    if (ctrl.signal.aborted || !isViewing()) return;
     const prevCount = state.towerCount;
     state.pulse = p;
     state.stale = !!p.stale;
@@ -158,24 +197,53 @@ async function fetchPulse() {
     renderImpact();
     renderLivePill();
   } catch (err) {
+    if (ctrl.signal.aborted && !timedOut) return;
     state.error = String((err && err.message) || err);
     if (state.pulse) state.stale = true;
     renderLivePill();
     if (!state.pulse) ui.legend.innerHTML = '<div class="panelNote">Waiting for Solana mainnet data — retrying every 5s.</div>';
   } finally {
+    clearTimeout(timer);
+    if (live.ctrl === ctrl) live.ctrl = null;
     state.fetching = false;
+    schedulePulse();
   }
+}
+
+function handleViewChange() {
+  if (!isViewing()) {
+    if (live.timer) { clearTimeout(live.timer); live.timer = null; }
+    if (live.ctrl) { const c = live.ctrl; live.ctrl = null; try { c.abort(); } catch (err) {} }
+    state.yellHeld = false;
+    drag.active = false;
+    if (audio.ctx && audio.ctx.state === 'running') {
+      live.audioPaused = true;
+      Promise.resolve(audio.ctx.suspend()).catch(() => {});
+    }
+  } else {
+    if (live.audioPaused && audio.ctx && audio.ctx.state === 'suspended' && state.mode === 'rattle') {
+      Promise.resolve(audio.ctx.resume()).catch(() => {});
+    }
+    live.audioPaused = false;
+    fetchPulse();
+  }
+  renderLivePill();
 }
 
 function renderLivePill() {
   const el = ui.livePill;
-  el.classList.remove('stale', 'off');
+  el.classList.remove('stale', 'off', 'paused');
+  const age = state.pulse ? Math.max(0, Math.round((Date.now() - state.lastUpdate) / 1000)) : 0;
+  if (!isViewing()) {
+    el.classList.add('paused');
+    ui.liveText.textContent = state.pulse ? `PAUSED · ${age}s old` : 'PAUSED';
+    return;
+  }
   if (!state.pulse) {
     if (state.error) el.classList.add('off');
     ui.liveText.textContent = state.error ? 'RPC unreachable — retrying' : 'connecting…';
     return;
   }
-  const age = Math.max(0, Math.round((Date.now() - state.lastUpdate) / 1000));
   if (state.error || state.stale) {
     el.classList.add('stale');
     ui.liveText.textContent = `STALE · ${age}s old · retrying`;
@@ -381,24 +449,36 @@ function benchWorkerBody() {
     lines.push('return s0 + s1;');
     return new Function('A', 'B', 'n', lines.join('\n'));
   }
+  function median(arr) {
+    const s = arr.slice().sort((a, b) => a - b);
+    return Math.max(s[Math.floor(s.length / 2)], 0.0001);
+  }
   self.onmessage = (e) => {
     try {
       ensure();
       const level = Math.max(0, Math.min(LEVELS.length - 1, Number(e.data && e.data.level) || 0));
       const cfg = LEVELS[level];
       const fn = buildKernel(cfg);
-      for (let w = 0; w < 3; w++) fn(A, B, N);
-      const runs = 9;
+      const baseFn = level === 0 ? fn : buildKernel(LEVELS[0]);
+      for (let w = 0; w < 3; w++) { baseFn(A, B, N); if (level) fn(A, B, N); }
+      const runs = 11;
+      const baseTimes = [];
       const times = [];
       let out = 0;
       for (let r = 0; r < runs; r++) {
-        const t0 = performance.now();
-        out = fn(A, B, N);
-        times.push(performance.now() - t0);
+        // interleave scalar and optimized runs, alternating order so load/thermal drift hits both
+        if (r % 2 === 0) {
+          let t0 = performance.now(); baseFn(A, B, N); baseTimes.push(performance.now() - t0);
+          t0 = performance.now(); out = fn(A, B, N); times.push(performance.now() - t0);
+        } else {
+          let t0 = performance.now(); out = fn(A, B, N); times.push(performance.now() - t0);
+          t0 = performance.now(); baseFn(A, B, N); baseTimes.push(performance.now() - t0);
+        }
       }
-      times.sort((a, b) => a - b);
-      const ms = Math.max(times[Math.floor(runs / 2)], 0.0001);
-      self.postMessage({ level, name: cfg.name, ms, mops: N / ms / 1000, out });
+      const ms = median(times);
+      const baseMs = level === 0 ? ms : median(baseTimes);
+      const speedup = level === 0 ? 1 : baseMs / ms;
+      self.postMessage({ level, name: cfg.name, ms, baseMs, speedup, mops: N / ms / 1000, out });
     } catch (err) {
       self.postMessage({ error: String((err && err.message) || err) });
     }
@@ -437,8 +517,7 @@ function updateKernelLine() {
     ui.kernelLine.textContent = `REAL KERNEL BENCH · measuring level ${state.kernelLevel}/8…`;
     return;
   }
-  const base = bench.results[0];
-  const sp = base && base.ms > 0 ? ` · ${(base.ms / k.ms).toFixed(2)}× vs scalar` : '';
+  const sp = typeof k.speedup === 'number' ? ` · ${k.speedup.toFixed(2)}× vs scalar` : '';
   ui.kernelLine.textContent =
     `REAL KERNEL BENCH · ${state.kernelLevel}/8 · ${k.name} · ${k.ms.toFixed(2)} ms · ${k.mops.toFixed(1)} Mops/s${sp} · measured on this device`;
 }
@@ -446,9 +525,8 @@ function updateKernelLine() {
 function updateWinKernelRow() {
   if (!ui.rKernel) return;
   const k = bench.results[8];
-  const b = bench.results[0];
-  if (k && b && b.ms > 0) {
-    ui.rKernel.textContent = `measured ${k.ms.toFixed(2)} ms · ${(b.ms / k.ms).toFixed(2)}× vs scalar · ${k.mops.toFixed(1)} Mops/s`;
+  if (k && typeof k.speedup === 'number') {
+    ui.rKernel.textContent = `measured ${k.ms.toFixed(2)} ms · ${k.speedup.toFixed(2)}× vs scalar · ${k.mops.toFixed(1)} Mops/s`;
   } else if (k) {
     ui.rKernel.textContent = `measured ${k.ms.toFixed(2)} ms · ${k.mops.toFixed(1)} Mops/s`;
   }
@@ -1308,8 +1386,8 @@ function updateWorld(dt, t) {
 
 function updateCamera(dt, t) {
   const rattle = state.mode === 'rattle';
-  if (!rattle && !drag.active) state.cam.tAz += dt * 0.05;
-  if (rattle) state.cam.tAz = Math.sin(t * 0.22) * 0.16;
+  if (!rattle && !drag.active && !live.reducedMotion) state.cam.tAz += dt * 0.05;
+  if (rattle) state.cam.tAz = live.reducedMotion ? 0.12 : Math.sin(t * 0.22) * 0.16;
   const kAz = 1 - Math.exp(-dt * 1.8);
   const diff = ((state.cam.tAz - state.cam.az + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
   state.cam.az += diff * kAz;
@@ -1322,7 +1400,7 @@ function updateCamera(dt, t) {
   const fit = clamp(1.05 / aspect, 1, 1.75);
   const dist = state.cam.dist * (rattle ? Math.max(1, fit * 0.9) : fit);
   const playing = rattle && (state.phase === 'act1' || state.phase === 'act2');
-  const shake = playing ? state.yell * 0.055 : 0;
+  const shake = playing && !live.reducedMotion ? state.yell * 0.055 : 0;
   const pol = state.cam.pol, az = state.cam.az;
   camera.position.set(
     dist * Math.sin(pol) * Math.sin(az) + (Math.random() - 0.5) * shake,
@@ -1337,8 +1415,8 @@ function updateCamera(dt, t) {
 // ---------------------------------------------------------------------------
 function resultText(withUrl) {
   const total = (state.act1Time + state.act2Time).toFixed(1);
-  const k = bench.results[8], b = bench.results[0];
-  const kTxt = k && b && b.ms > 0 ? ` · kernel ${(b.ms / k.ms).toFixed(2)}× vs scalar (measured ${k.ms.toFixed(2)} ms on my device)` : '';
+  const k = bench.results[8];
+  const kTxt = k && typeof k.speedup === 'number' ? ` · kernel ${k.speedup.toFixed(2)}× vs scalar (measured ${k.ms.toFixed(2)} ms on my device)` : '';
   const sim = simulate(state.pulse, state.sim);
   const base =
     `I dropped an AI-built Solana client into a live 3D map of the real validator network, then yelled at its agents to add SIMDs until it beat Rust and stayed on tip — ${ui.winRating.textContent.toLowerCase()}, ${total}s, 0 critical bugs${kTxt}. ` +
@@ -1478,8 +1556,17 @@ function bindEvents() {
   window.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', () => { drag.active = false; state.yellHeld = false; });
-  window.addEventListener('blur', () => { drag.active = false; state.yellHeld = false; });
   window.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // stop all live polling + in-flight requests when the page is not being looked at; resume on return
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') live.focused = true;
+    handleViewChange();
+  });
+  window.addEventListener('focus', () => { live.focused = true; handleViewChange(); });
+  window.addEventListener('blur', () => { live.focused = false; handleViewChange(); });
+  window.addEventListener('pagehide', () => { live.focused = false; handleViewChange(); });
+  window.addEventListener('pageshow', () => { live.focused = true; handleViewChange(); });
   window.addEventListener(
     'wheel',
     (e) => {
@@ -1500,9 +1587,6 @@ if (new URLSearchParams(location.search).has('rattle')) startRattleSim();
 renderImpact();
 renderLivePill();
 fetchPulse();
-setInterval(() => {
-  if (!document.hidden) fetchPulse();
-}, 5000);
 setInterval(renderLivePill, 1000);
 
 const clock = new THREE.Clock();
@@ -1511,6 +1595,7 @@ let elapsedT = 0;
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(0.05, clock.getDelta());
+  if (!isViewing()) return;
   elapsedT += dt;
   updateRattleGame(dt);
   updateWorld(dt, elapsedT);

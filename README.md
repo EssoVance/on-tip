@@ -41,13 +41,15 @@ On a static host the app falls back to direct public RPC (PublicNode → api.mai
 
 ## Deploy on Vercel
 
-`api/pulse.js` is an internal, cached serverless proxy (`s-maxage=5`, 4s in-memory cache) for the same RPC batch. Optional environment variable:
+`api/pulse.js` is an internal, cached serverless proxy (`s-maxage=5`, 4s in-memory cache) for the same RPC batch. Optional private endpoints (up to 3; e.g. Helius keys):
 
 ```
-SOLANA_RPC_URL=https://mainnet.helius-rpc.com/?api-key=KEY
+SOLANA_RPC_URL=https://mainnet.helius-rpc.com/?api-key=KEY1
+SOLANA_RPC_URL_2=https://mainnet.helius-rpc.com/?api-key=KEY2
+SOLANA_RPC_URL_3=https://mainnet.helius-rpc.com/?api-key=KEY3
 ```
 
-Endpoint order is `SOLANA_RPC_URL` → PublicNode → api.mainnet-beta, with a stale-cache fallback. Keep any key server-side; never put it in client code.
+`SOLANA_RPC_URL` also accepts a comma-separated list. Endpoint order is env keys → PublicNode → api.mainnet-beta. Private keys get a 2.2s slice and public fallbacks 5s inside a 9s budget, so a dead or quota-capped key fails over instead of starving the request; if everything fails the last cached pulse is served stale. Keep any key server-side; never put it in client code or commit it.
 
 ## Stack
 

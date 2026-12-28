@@ -33,6 +33,9 @@ a { color: var(--cyan2); text-decoration: none; }
 a:hover { text-decoration: underline; }
 .hidden { display: none !important; }
 .mono { font-family: var(--mono); }
+.mobOnly { display: none !important; }
+.sheetClose, .lblSm { display: none; }
+#mobBanner, #mobLegend { display: none; }
 
 #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 #floats { position: fixed; inset: 0; pointer-events: none; z-index: 24; overflow: hidden; }
@@ -116,6 +119,13 @@ a:hover { text-decoration: underline; }
   white-space: nowrap;
 }
 .panelHead > span { color: var(--muted); font-weight: 600; letter-spacing: 0.6px; font-size: 9px; text-align: right; text-transform: none; white-space: nowrap; }
+.panelHead b { font-weight: 800; }
+.sheetClose {
+  align-items: center; justify-content: center; flex: 0 0 auto;
+  width: 26px; height: 26px; padding: 0; border-radius: 8px;
+  border: 1px solid rgba(120, 160, 230, 0.3); background: rgba(14, 24, 48, 0.9);
+  color: #cfe0ff; font-family: var(--mono); font-size: 11px; line-height: 1; cursor: pointer;
+}
 .panelNote { margin-top: 10px; font-size: 10.5px; line-height: 1.55; color: var(--dim); }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -340,12 +350,84 @@ input[type="range"] { width: 100%; accent-color: #ff9a2a; height: 22px; cursor: 
 
 /* ---------------- responsive ---------------- */
 @media (max-width: 960px) {
-  #leftPanel, #inspector, #impactPanel { display: none; }
+  /* mobile: kill backdrop blur over the live WebGL canvas (biggest jank source) */
+  #topbar, .livePill, .miniBtn, .metricStrip, .bench, .panel, .overlay, .modal, #mobBanner {
+    backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  }
+  .metricStrip, .bench, .panel { background: rgba(7, 11, 22, 0.93); }
+  .overlay { background: radial-gradient(circle at 50% 35%, rgba(14, 28, 64, 0.86), rgba(3, 5, 10, 0.96)); }
+  .mobOnly { display: inline-flex !important; }
+  .lblSm { display: none; }
+
+  #leftPanel { display: none; }
   .brandSub { display: none; }
   .metricStrip { top: 58px; }
   #rattleBench { top: 58px; left: 50%; width: min(720px, calc(100vw - 24px)); }
-  #rattleActions { top: 58px; right: 10px; }
+  #rattleActions { top: 58px; right: 10px; gap: 6px; }
   #rattleActions .btn.small { padding: 7px 8px; font-size: 9.5px; }
+
+  /* dismissible "best on desktop" banner + horizontal legend chips */
+  #mobBanner {
+    display: none; position: fixed; z-index: 22; top: 54px; left: 10px; right: 10px;
+    align-items: center; gap: 8px; padding: 8px 9px 8px 11px;
+    font-family: var(--mono); font-size: 9.5px; line-height: 1.45; letter-spacing: 0.2px; color: #c9d8f6;
+    background: rgba(8, 14, 30, 0.94); border: 1px solid rgba(96, 150, 255, 0.28); border-radius: 11px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); pointer-events: auto;
+  }
+  #mobBanner.show { display: flex; }
+  #mobBanner b { color: #ffd28a; font-weight: 800; }
+  #mobBannerClose {
+    flex: 0 0 auto; width: 24px; height: 24px; border-radius: 7px;
+    border: 1px solid rgba(120, 160, 230, 0.3); background: rgba(14, 24, 48, 0.9);
+    color: #cfe0ff; font-size: 11px; line-height: 1; cursor: pointer;
+  }
+  #mobLegend {
+    display: flex; position: fixed; z-index: 21; top: var(--mobLegendTop, 118px); left: 10px; right: 10px;
+    gap: 6px; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px;
+    pointer-events: auto; touch-action: pan-x; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  #mobLegend::-webkit-scrollbar { display: none; }
+  .mobLegChip {
+    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px;
+    font-family: var(--mono); font-size: 9px; font-weight: 700; letter-spacing: 0.2px; color: #cfdcf7;
+    padding: 5px 8px; border-radius: 999px; background: rgba(7, 11, 22, 0.9);
+    border: 1px solid rgba(96, 150, 255, 0.22); white-space: nowrap;
+  }
+  .mobLegChip .legDot { width: 7px; height: 7px; border-radius: 2px; flex: 0 0 auto; }
+  .mobLegChip b { color: var(--cyan2); font-size: 9.5px; }
+
+  /* inspector becomes a tap-to-open bottom toast */
+  #inspector {
+    display: block; left: 10px; right: 10px; top: auto; width: auto; max-height: 42vh; overflow-y: auto;
+    bottom: calc(140px + env(safe-area-inset-bottom, 0px)); z-index: 32;
+    padding: 11px 13px 12px; background: rgba(7, 11, 22, 0.95);
+    opacity: 0; transform: translateY(10px); pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+  }
+  #inspector.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
+  #inspector .panelHead { margin-bottom: 7px; align-items: center; }
+  #inspClose { display: inline-flex; }
+  #inspector .inspStake { font-size: 19px; }
+  #inspector .inspRow { padding: 4px 0; }
+  #inspector .inspBody { font-size: 10.5px; }
+
+  /* network impact becomes a bottom sheet in Rattle mode */
+  #impactPanel {
+    display: none; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 74vh; overflow-y: auto;
+    z-index: 48; border-radius: 18px 18px 0 0;
+    padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+    background: rgba(7, 11, 22, 0.97);
+  }
+  #impactPanel::before {
+    content: ""; display: block; width: 38px; height: 4px; border-radius: 2px;
+    background: rgba(140, 170, 230, 0.35); margin: 0 auto 10px;
+  }
+  #impactPanel.open { display: block; }
+  #impactPanel .panelHead { align-items: center; margin-bottom: 10px; }
+  #impactClose { display: inline-flex; }
+  #impactPanel .ioRow { font-size: 11px; padding: 7px 0; }
+  #impactPanel .seg button { padding: 9px 4px; font-size: 9px; }
+  #impactPanel input[type="range"] { height: 30px; }
   .mapCta { bottom: calc(48px + env(safe-area-inset-bottom, 0px)); }
   .btn.big { padding: 14px 22px; font-size: 13.5px; }
   .ctaSub { font-size: 9.5px; }
@@ -378,6 +460,11 @@ input[type="range"] { width: 100%; accent-color: #ff9a2a; height: 22px; cursor: 
   .modal h2 { font-size: clamp(28px, 8.4vw, 40px); }
   .btn { padding: 10px 14px; font-size: 12.5px; }
   .btns { gap: 8px; }
+  .lblFull { display: none; }
+  .lblSm { display: inline; }
+  #rattleActions { gap: 5px; }
+  #rattleActions .btn.small { padding: 6px 7px; font-size: 9px; }
+  #mobBanner { top: 50px; }
 }
 @media (max-width: 360px) {
   .brandName { font-size: 12px; letter-spacing: 1.2px; }
@@ -388,6 +475,10 @@ input[type="range"] { width: 100%; accent-color: #ff9a2a; height: 22px; cursor: 
 }
 
 /* short viewports: landscape phones, small laptop/TV windows */
+@media (max-width: 960px) and (max-height: 480px) {
+  #mobBanner, #mobLegend { display: none !important; }
+}
+
 @media (max-height: 480px) {
   #topbar { padding-top: 8px; padding-bottom: 8px; }
   #yellSub { display: none; }
@@ -434,4 +525,13 @@ input[type="range"] { width: 100%; accent-color: #ff9a2a; height: 22px; cursor: 
   #rattleActions .btn.small { padding: 9px 13px; font-size: 11px; }
   #yellBtn { max-width: 460px; padding: 17px 28px; font-size: 16px; }
   #yellSub { font-size: 11.5px; }
+}
+
+/* mobile top offsets computed in JS (banner + legend strip) */
+@media (max-width: 960px) {
+  .metricStrip { top: var(--mobTop, 58px); }
+  #mobLegend { top: var(--mobLegendTop, 118px); }
+}
+@media (max-width: 960px) and (max-height: 480px) {
+  .metricStrip { top: var(--mobTop, 50px); }
 }

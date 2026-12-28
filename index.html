@@ -58,6 +58,12 @@
       <div class="mCell"><span>EPOCH</span><b id="hEpoch">—</b></div>
     </div>
 
+    <div id="mobBanner" role="note">
+      <span><b>Best on desktop</b> — full inspector, client legend &amp; network impact. On mobile: drag to orbit, tap a tower, hold anywhere to yell.</span>
+      <button id="mobBannerClose" aria-label="Dismiss tip">&#10005;</button>
+    </div>
+    <div id="mobLegend" aria-label="Client districts"></div>
+
     <aside id="leftPanel" class="panel">
       <div class="panelHead">CLIENT DISTRICTS <span id="legendStamp">live stake-weighted</span></div>
       <div id="legend" class="legend"></div>
@@ -68,7 +74,7 @@
     </aside>
 
     <aside id="inspector" class="panel inspector">
-      <div class="panelHead">VALIDATOR INSPECTOR</div>
+      <div class="panelHead"><b>VALIDATOR INSPECTOR</b><button id="inspClose" class="sheetClose mobOnly" aria-label="Close inspector">&#10005;</button></div>
       <div id="inspectorBody" class="inspBody">Hover or tap a tower to inspect a real validator.</div>
     </aside>
 
@@ -108,7 +114,7 @@
     </div>
 
     <aside id="impactPanel" class="panel impact">
-      <div class="panelHead">NETWORK IMPACT <span id="impactStamp">live baseline</span></div>
+      <div class="panelHead"><b>NETWORK IMPACT</b> <span id="impactStamp">live baseline</span><button id="impactClose" class="sheetClose mobOnly" aria-label="Close network impact">&#10005;</button></div>
       <div class="impactCtrl">
         <div class="ctrlTop"><span>AI CLIENT STAKE SHARE</span><b id="aiVal">20%</b></div>
         <input type="range" id="aiRange" min="0" max="50" step="1" value="20" />
@@ -147,8 +153,9 @@
     </div>
 
     <div id="rattleActions">
-      <button id="backToMapBtn" class="btn small">&larr; LIVE MAP</button>
+      <button id="backToMapBtn" class="btn small"><span class="lblFull">&larr; LIVE MAP</span><span class="lblSm">&larr; MAP</span></button>
       <button id="micBtn" class="btn small">&#127908; MIC</button>
+      <button id="impactToggle" class="btn small mobOnly"><span class="lblFull">NETWORK IMPACT</span><span class="lblSm">IMPACT</span></button>
     </div>
   </div>
 
@@ -209,6 +216,17 @@
         <button id="againBtn" class="btn">RUN IT AGAIN</button>
         <button id="liveMapBtn" class="btn">BACK TO LIVE MAP</button>
       </div>
+    </div>
+  </div>
+
+  <div id="glFail" class="overlay hidden">
+    <div class="modal">
+      <div class="kicker">WEBGL UNAVAILABLE</div>
+      <h2>This browser couldn't start WebGL.</h2>
+      <p class="modalDesc">
+        ON TIP draws the live Solana validator map with WebGL. Open it in desktop Chrome, Edge, Firefox or Safari —
+        or enable hardware acceleration / WebGL in this browser and reload.
+      </p>
     </div>
   </div>
 

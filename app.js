@@ -58,6 +58,10 @@ const ui = {
   winStats: $('winStats'), winRating: $('winRating'),
   postXBtn: $('postXBtn'), copyBtn: $('copyBtn'), againBtn: $('againBtn'), liveMapBtn: $('liveMapBtn'),
   floats: $('floats'),
+  inspector: $('inspector'), inspClose: $('inspClose'),
+  impactPanel: $('impactPanel'), impactToggle: $('impactToggle'), impactClose: $('impactClose'),
+  mobBanner: $('mobBanner'), mobBannerClose: $('mobBannerClose'), mobLegend: $('mobLegend'),
+  glFail: $('glFail'),
 };
 
 const state = {
@@ -556,9 +560,88 @@ let blocksGroup, confetti = [];
 const rattleBlocks = [];
 let towerGeo, capGeo, towerMatTemplate, capMatTemplate, blockGeo, blockMatCyan, blockMatGold;
 
+const quality = {
+  coarse: typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches,
+  mobile: false, step: 0, prScale: 1,
+};
+quality.mobile = quality.coarse || window.innerWidth <= 960;
+let glDead = false;
+
+function showGlFail() {
+  glDead = true;
+  if (ui.glFail) ui.glFail.classList.remove('hidden');
+}
+
+function qualityBasePR() {
+  const dpr = window.devicePixelRatio || 1;
+  return quality.mobile ? Math.min(dpr, 1.25) : Math.min(dpr, 2);
+}
+
+function applyPixelRatio() {
+  if (!renderer) return;
+  const pr = Math.max(0.7, qualityBasePR() * quality.prScale);
+  renderer.setPixelRatio(pr);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  if (composer) {
+    composer.setPixelRatio(Math.min(pr, 1.5));
+    composer.setSize(window.innerWidth, window.innerHeight);
+  }
+}
+
+function dropQuality() {
+  if (quality.step >= 3) return;
+  quality.step++;
+  if (quality.step === 1) {
+    composer = null; // bloom composer is the main GPU cost on phones / weak GPUs
+    quality.prScale = 0.82;
+    if (dust) dust.visible = false;
+  } else if (quality.step === 2) {
+    quality.prScale = 0.66;
+    if (capGlow) capGlow.visible = false;
+  } else {
+    quality.prScale = 0.55;
+  }
+  applyPixelRatio();
+}
+
+function layoutMobTop() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const root = document.documentElement;
+  if (w > 960) { root.style.removeProperty('--mobTop'); root.style.removeProperty('--mobLegendTop'); return; }
+  const base = h <= 480 ? 50 : w <= 480 ? 54 : 58;
+  let top = base;
+  if (h > 480 && ui.mobBanner && ui.mobBanner.classList.contains('show')) {
+    const r = ui.mobBanner.getBoundingClientRect();
+    if (r.height > 0) top = Math.max(base, Math.ceil(r.bottom + 6));
+  }
+  root.style.setProperty('--mobTop', top + 'px');
+  const ms = $('metricStrip');
+  if (ms) {
+    const b = ms.getBoundingClientRect();
+    if (b.height > 0) root.style.setProperty('--mobLegendTop', Math.ceil(b.bottom + 6) + 'px');
+  }
+}
+
+function makeGlowTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.25, 'rgba(255,255,255,0.55)');
+  g.addColorStop(0.6, 'rgba(255,255,255,0.14)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
 const raycaster = new THREE.Raycaster();
 const pointerNdc = new THREE.Vector2(-2, -2);
 const drag = { active: false, moved: 0, x: 0, y: 0 };
+const touches = new Map();
+let pinchDist = 0;
+let glowTex = null, capGlow = null, coreGlow = null, rattleGlow = null;
 const WC = {
   cGold: new THREE.Color(0xffd166), cRed: new THREE.Color(0xff4d3a),
   eyeHot: new THREE.Color(0xffb23c), eyeGold: new THREE.Color(0xffd166),
@@ -615,11 +698,12 @@ function makeArcTorus(radius, tube, arc, colorHex) {
 
 function initScene() {
   const canvas = $('scene');
+  quality.mobile = quality.coarse || window.innerWidth <= 960;
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.1;
+  applyPixelRatio();
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); showGlFail(); }, false);
 
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x04060c);
@@ -632,7 +716,12 @@ function initScene() {
 
   worldGroup = new THREE.Group(); scene.add(worldGroup);
 
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(13.5, 96), new THREE.MeshStandardMaterial({ color: 0x060a16, roughness: 0.88, metalness: 0.15 }));
+  const floor = new THREE.Mesh(
+    new THREE.CircleGeometry(13.5, 96),
+    quality.mobile
+      ? new THREE.MeshLambertMaterial({ color: 0x060a16 })
+      : new THREE.MeshStandardMaterial({ color: 0x060a16, roughness: 0.88, metalness: 0.15 })
+  );
   floor.rotation.x = -Math.PI / 2; worldGroup.add(floor);
 
   [R_MIN - 0.1, 4.4, 6.5, 8.7].forEach((r) => {
@@ -667,7 +756,9 @@ function initScene() {
 
   towerGeo = new THREE.BoxGeometry(0.36, 1, 0.36); towerGeo.translate(0, 0.5, 0);
   capGeo = new THREE.SphereGeometry(0.072, 8, 6);
-  towerMatTemplate = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.38, metalness: 0.22, emissive: 0x0a1226, emissiveIntensity: 0.65 });
+  towerMatTemplate = quality.mobile
+    ? new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x0a1226, emissiveIntensity: 0.7 })
+    : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.38, metalness: 0.22, emissive: 0x0a1226, emissiveIntensity: 0.65 });
   capMatTemplate = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
 
   hoverRing = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.022, 8, 36), new THREE.MeshBasicMaterial({ color: 0xffd166, toneMapped: false }));
@@ -687,7 +778,7 @@ function initScene() {
   }
 
   const dustGeo = new THREE.BufferGeometry();
-  const N = 380;
+  const N = quality.mobile ? 150 : 380;
   const pos = new Float32Array(N * 3);
   for (let i = 0; i < N; i++) {
     pos[i * 3] = (Math.random() - 0.5) * 30;
@@ -698,15 +789,31 @@ function initScene() {
   dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0x4f8fff, size: 0.035, transparent: true, opacity: 0.5, depthWrite: false }));
   scene.add(dust);
 
-  try {
-    composer = new EffectComposer(renderer);
-    composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    composer.setSize(window.innerWidth, window.innerHeight);
-    composer.addPass(new RenderPass(scene, camera));
-    composer.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.52, 0.5, 0.84));
-    composer.addPass(new OutputPass());
-  } catch (err) {
-    composer = null;
+  composer = null;
+  if (!quality.mobile) {
+    try {
+      composer = new EffectComposer(renderer);
+      composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      composer.setSize(window.innerWidth, window.innerHeight);
+      composer.addPass(new RenderPass(scene, camera));
+      composer.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.52, 0.5, 0.84));
+      composer.addPass(new OutputPass());
+    } catch (err) {
+      composer = null;
+    }
+  } else {
+    // mobile: no post-processing composer; cheap additive glow sprites instead
+    glowTex = makeGlowTexture();
+    coreGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTex, color: 0x66e0ff, transparent: true, opacity: 0.5,
+      blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+    }));
+    coreGlow.position.set(0, 1.5, 0); coreGlow.scale.set(5.5, 5.5, 1); coreGroup.add(coreGlow);
+    rattleGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTex, color: 0xffb23c, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+    }));
+    rattleGlow.position.set(0, 1.2, 0); rattleGlow.scale.set(4, 4, 1); rattleGroup.add(rattleGlow);
   }
   window.addEventListener('resize', updateCameraLayout);
   updateCameraLayout();
@@ -719,6 +826,7 @@ function updateCameraLayout() {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
   }
+  layoutMobTop();
 }
 
 // ---------------------------------------------------------------------------
@@ -822,6 +930,27 @@ function buildTowers(p) {
   if (capMesh.instanceColor) capMesh.instanceColor.needsUpdate = true;
   worldGroup.add(towerMesh);
   worldGroup.add(capMesh);
+
+  if (quality.mobile) {
+    if (capGlow) { worldGroup.remove(capGlow); capGlow.geometry.dispose(); capGlow = null; }
+    if (!glowTex) glowTex = makeGlowTexture();
+    const gpos = new Float32Array(count * 3), gcol = new Float32Array(count * 3);
+    const gc = new THREE.Color();
+    for (let i = 0; i < count; i++) {
+      const e = towersData[i];
+      gpos[i * 3] = e.x; gpos[i * 3 + 1] = e.h + 0.04; gpos[i * 3 + 2] = e.z;
+      gc.set(e.color); gcol[i * 3] = gc.r; gcol[i * 3 + 1] = gc.g; gcol[i * 3 + 2] = gc.b;
+    }
+    const gg = new THREE.BufferGeometry();
+    gg.setAttribute('position', new THREE.BufferAttribute(gpos, 3));
+    gg.setAttribute('color', new THREE.BufferAttribute(gcol, 3));
+    capGlow = new THREE.Points(gg, new THREE.PointsMaterial({
+      map: glowTex, size: 0.5, sizeAttenuation: true, vertexColors: true, transparent: true,
+      opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+    }));
+    worldGroup.add(capGlow);
+  }
+
   renderLegend(p);
   hoverRing.visible = false;
 }
@@ -860,6 +989,12 @@ function renderLegend(p) {
     ui.legendStamp.textContent = `live · ${p.clientJoin.joinedValidators}/${p.clientJoin.totalValidators}`;
     ui.legendStamp.title = `${p.clientJoin.joinedValidators} of ${p.clientJoin.totalValidators} active validators joined to gossip client software`;
   }
+  if (ui.mobLegend) {
+    ui.mobLegend.innerHTML = state.districts.map((d) =>
+      `<span class="mobLegChip" title="${esc(d.id)} — ${d.validators} validators · ${fmtStake(d.stakeSol)} SOL">` +
+      `<i class="legDot" style="background:${d.color}"></i>${esc(d.id)} <b>${d.sharePct.toFixed(1)}%</b></span>`
+    ).join('');
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -881,6 +1016,7 @@ function renderMapHud(p) {
 const DEFAULT_INSPECTOR = '<span class="inspHint">Hover or tap a tower to inspect a real validator — stake, client, commission, version, tip lag, status.</span>';
 
 function renderInspector(entry) {
+  if (ui.inspector) ui.inspector.classList.toggle('show', !!entry);
   if (!entry) { ui.inspectorBody.innerHTML = DEFAULT_INSPECTOR; return; }
   const col = entry.delinquent ? '#ff4d4d' : entry.districtColor || '#8fe8ff';
   const lag = entry.lagSlots;
@@ -1039,6 +1175,9 @@ function startRattleSim() {
   coreTower.visible = false;
   coreHalo.visible = false;
   coreHalo2.visible = false;
+  if (coreGlow) coreGlow.visible = false;
+  if (capGlow) capGlow.material.opacity = 0.16;
+  if (ui.impactPanel) ui.impactPanel.classList.remove('open');
   hoverRing.visible = false;
   towerMatTemplate.color.setHex(0x3a4560);
   capMatTemplate.color.setHex(0x4a5778);
@@ -1066,6 +1205,13 @@ function exitRattle() {
   coreTower.visible = true;
   coreHalo.visible = true;
   coreHalo2.visible = true;
+  if (coreGlow) coreGlow.visible = true;
+  if (capGlow) capGlow.material.opacity = 0.75;
+  if (ui.impactPanel) ui.impactPanel.classList.remove('open');
+  state.selected = null;
+  state.hovered = null;
+  hoverRing.visible = false;
+  renderInspector(null);
   towerMatTemplate.color.setHex(0xffffff);
   capMatTemplate.color.setHex(0xffffff);
   state.cam.tPol = 0.72;
@@ -1300,6 +1446,7 @@ function updateWorld(dt, t) {
     coreTower.material.emissiveIntensity = 1.35 + Math.sin(t * 2.1) * 0.35;
     coreTower.scale.y = 1 + Math.sin(t * 1.4) * 0.04;
     coreLight.intensity = 48 + Math.sin(t * 2.1) * 10;
+    if (coreGlow) coreGlow.material.opacity = 0.42 + Math.sin(t * 2.1) * 0.08;
   }
 
   if (rattle) {
@@ -1317,6 +1464,12 @@ function updateWorld(dt, t) {
     rattleHalo2.rotation.y -= dt * (0.5 + yell * 1.2);
     rattleLight.position.y = 0.22 + tall * 0.7;
     rattleLight.intensity = celebrate ? 90 : 12 + yell * 70;
+    if (rattleGlow) {
+      rattleGlow.position.y = 0.22 + tall * 0.62;
+      const gs = 3.4 + state.simdCount * 0.3 + yell * 1.5 + (celebrate ? 1.6 : 0);
+      rattleGlow.scale.set(gs, gs, 1);
+      rattleGlow.material.opacity = Math.min(1, 0.34 + state.simdCount * 0.05 + yell * 0.32 + (celebrate ? 0.22 : 0));
+    }
 
     for (const r of robots) {
       const spd = celebrate ? 3.2 : 0.3 + yell * 2.6;
@@ -1397,8 +1550,8 @@ function updateCamera(dt, t) {
   state.cam.lookY += (state.cam.tLookY - state.cam.lookY) * k;
 
   const aspect = window.innerWidth / window.innerHeight;
-  const fit = clamp(1.05 / aspect, 1, 1.75);
-  const dist = state.cam.dist * (rattle ? Math.max(1, fit * 0.9) : fit);
+  const fit = clamp(1.05 / aspect, 1, 2.45);
+  const dist = state.cam.dist * (rattle ? Math.max(1, Math.min(1.9, fit * 0.86)) : fit);
   const playing = rattle && (state.phase === 'act1' || state.phase === 'act2');
   const shake = playing && !live.reducedMotion ? state.yell * 0.055 : 0;
   const pol = state.cam.pol, az = state.cam.az;
@@ -1429,7 +1582,7 @@ function resultText(withUrl) {
 // ---------------------------------------------------------------------------
 function onPointerDown(e) {
   const t = e.target;
-  if (t && t.closest && t.closest('button, a, input, .panel, .modal, .overlay, #topbar')) return;
+  if (t && t.closest && t.closest('button, a, input, .panel, .modal, .overlay, #topbar, #mobBanner, #mobLegend')) return;
   if (state.mode === 'rattle') {
     if (state.phase === 'act1' || state.phase === 'act2') {
       state.yellHeld = true;
@@ -1438,6 +1591,14 @@ function onPointerDown(e) {
     return;
   }
   if (state.mode === 'map') {
+    if (e.pointerType === 'touch') touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size >= 2) {
+      const pts = Array.from(touches.values());
+      pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      drag.active = false;
+      setHover(null);
+      return;
+    }
     drag.active = true;
     drag.moved = 0;
     drag.x = e.clientX;
@@ -1447,6 +1608,17 @@ function onPointerDown(e) {
 
 function onPointerMove(e) {
   if (state.mode !== 'map') return;
+  if (e.pointerType === 'touch' && touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (touches.size >= 2 && e.pointerType === 'touch') {
+    const pts = Array.from(touches.values());
+    const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    if (pinchDist > 0 && d > 0) {
+      state.cam.tDist = clamp(state.cam.tDist * (pinchDist / d), 13, 30);
+      pinchDist = d;
+    }
+    drag.active = false;
+    return;
+  }
   if (drag.active) {
     const dx = e.clientX - drag.x;
     const dy = e.clientY - drag.y;
@@ -1459,6 +1631,7 @@ function onPointerMove(e) {
     setHover(null);
     return;
   }
+  if (e.pointerType === 'touch') return;
   const t = e.target;
   if (t && t.closest && t.closest('button, a, input, .panel, .modal, .overlay, #topbar, #rattleHud')) {
     setHover(null);
@@ -1469,6 +1642,10 @@ function onPointerMove(e) {
 }
 
 function onPointerUp(e) {
+  if (e.pointerType === 'touch') {
+    touches.delete(e.pointerId);
+    if (touches.size < 2) pinchDist = 0;
+  }
   if (drag.active) {
     const wasClick = drag.moved < 6;
     drag.active = false;
@@ -1498,6 +1675,27 @@ function bindEvents() {
   ui.backToMapBtn.addEventListener('click', exitRattle);
   ui.liveMapBtn.addEventListener('click', exitRattle);
   ui.micBtn.addEventListener('click', toggleMic);
+
+  if (ui.inspClose) ui.inspClose.addEventListener('click', () => {
+    state.selected = null;
+    state.hovered = null;
+    hoverRing.visible = false;
+    renderInspector(null);
+  });
+  if (ui.impactToggle) ui.impactToggle.addEventListener('click', () => ui.impactPanel.classList.toggle('open'));
+  if (ui.impactClose) ui.impactClose.addEventListener('click', () => ui.impactPanel.classList.remove('open'));
+
+  let bannerDismissed = false;
+  try { bannerDismissed = localStorage.getItem('ontip-mobile-banner-dismissed') === '1'; } catch (err) {}
+  if (ui.mobBanner && !bannerDismissed) ui.mobBanner.classList.add('show');
+  if (ui.mobBannerClose) ui.mobBannerClose.addEventListener('click', () => {
+    ui.mobBanner.classList.remove('show');
+    try { localStorage.setItem('ontip-mobile-banner-dismissed', '1'); } catch (err) {}
+    layoutMobTop();
+  });
+  requestAnimationFrame(layoutMobTop);
+  setTimeout(layoutMobTop, 150);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layoutMobTop).catch(() => {});
 
   ui.againBtn.addEventListener('click', () => {
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -1555,7 +1753,11 @@ function bindEvents() {
   window.addEventListener('pointerdown', onPointerDown);
   window.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', onPointerUp);
-  window.addEventListener('pointercancel', () => { drag.active = false; state.yellHeld = false; });
+  window.addEventListener('pointercancel', (e) => {
+    if (e.pointerType === 'touch') { touches.delete(e.pointerId); if (touches.size < 2) pinchDist = 0; }
+    drag.active = false;
+    state.yellHeld = false;
+  });
   window.addEventListener('contextmenu', (e) => e.preventDefault());
 
   // stop all live polling + in-flight requests when the page is not being looked at; resume on return
@@ -1580,22 +1782,50 @@ function bindEvents() {
 // ---------------------------------------------------------------------------
 // BOOT
 // ---------------------------------------------------------------------------
-initScene();
-initKernelBench();
-bindEvents();
-if (new URLSearchParams(location.search).has('rattle')) startRattleSim();
-renderImpact();
-renderLivePill();
-fetchPulse();
-setInterval(renderLivePill, 1000);
+let glOk = true;
+try {
+  initScene();
+} catch (err) {
+  console.error('ON TIP WebGL init failed', err);
+  glOk = false;
+}
+if (glOk) {
+  initKernelBench();
+  bindEvents();
+  if (new URLSearchParams(location.search).has('rattle')) startRattleSim();
+  renderImpact();
+  renderLivePill();
+  fetchPulse();
+  setInterval(renderLivePill, 1000);
+} else {
+  showGlFail();
+}
 
 const clock = new THREE.Clock();
 let elapsedT = 0;
+const perf = { frames: 0, acc: 0, cooldown: 2.2 };
+
+function tunePerformance(raw) {
+  if (raw <= 0 || raw > 0.25) return;
+  perf.cooldown -= raw;
+  if (perf.cooldown > 0) return;
+  perf.frames++;
+  perf.acc += raw;
+  if (perf.acc < 2) return;
+  const fps = perf.frames / perf.acc;
+  perf.frames = 0; perf.acc = 0;
+  if (fps < 38) {
+    dropQuality();
+    perf.cooldown = 2.5;
+  }
+}
 
 function animate() {
   requestAnimationFrame(animate);
-  const dt = Math.min(0.05, clock.getDelta());
-  if (!isViewing()) return;
+  const raw = clock.getDelta();
+  const dt = Math.min(0.05, raw);
+  if (!isViewing() || glDead) return;
+  tunePerformance(raw);
   elapsedT += dt;
   updateRattleGame(dt);
   updateWorld(dt, elapsedT);

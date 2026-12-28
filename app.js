@@ -45,6 +45,7 @@ const ui = {
   legend: $('legend'), legendStamp: $('legendStamp'), inspectorBody: $('inspectorBody'), insertBtn: $('insertBtn'),
   rattleHud: $('rattleHud'), stageTag: $('stageTag'), mainStat: $('mainStat'), targetLbl: $('targetLbl'),
   bar: $('bar'), barFill: $('barFill'), status: $('status'), chips: Array.from(document.querySelectorAll('.chip')),
+  rSpikes: $('rSpikes'),
   kernelLine: $('kernelLine'), impactStamp: $('impactStamp'),
   aiRange: $('aiRange'), aiVal: $('aiVal'), sysRange: $('sysRange'), sysVal: $('sysVal'),
   proofSeg: $('proofSeg'), proofVal: $('proofVal'),
@@ -71,6 +72,7 @@ const state = {
   elapsed: 0, yellSeconds: 0, peakYell: 0, floatTimer: 0, kernelLevel: 0,
   lag: 2, tipTimer: 0, slotTimer: 0, slotNum: 48120, slotStep: 5, flashTimer: 0,
   act1Time: 0, act2Time: 0,
+  spike: null, spikesHeld: 0, spikesTotal: 0, nextSpikeIn: 4.5,
   sim: { ...DEFAULT_SIM },
   districts: [], towerCount: 0, selected: null, hovered: null,
   cam: { az: 0.7, pol: 0.72, dist: 22, lookY: 0.55, tAz: 0.7, tPol: 0.72, tDist: 22, tLookY: 0.55 },
@@ -1137,7 +1139,9 @@ function resetRattleRound() {
   state.slotNum = state.pulse ? state.pulse.slot : 48120;
   state.slotStep = state.pulse && state.pulse.slotMsAvg > 0 ? Math.max(1, Math.round((SLOT_INTERVAL * 1000) / state.pulse.slotMsAvg)) : 5;
   state.flashTimer = 0; state.act1Time = 0; state.act2Time = 0; lastStatus = '';
+  state.spike = null; state.spikesHeld = 0; state.spikesTotal = 0; state.nextSpikeIn = 4.5;
   ui.floats.innerHTML = '';
+  if (ui.status) ui.status.classList.remove('alert');
   confetti.forEach((m) => (m.visible = false));
   clearTipBlocks();
   ui.chips.forEach((c) => c.classList.remove('on'));
@@ -1192,6 +1196,8 @@ function exitRattle() {
   state.phase = 'idle';
   state.yellHeld = false;
   state.yell = 0;
+  state.spike = null;
+  state.flashTimer = 0;
   updateAudio(0);
   ui.rattleHud.classList.add('hidden');
   ui.rattleIntro.classList.add('hidden');
@@ -1235,6 +1241,8 @@ function startStage2() {
   state.slotNum = state.pulse ? state.pulse.slot : state.slotNum;
   state.slotStep = state.pulse && state.pulse.slotMsAvg > 0 ? Math.max(1, Math.round((SLOT_INTERVAL * 1000) / state.pulse.slotMsAvg)) : 5;
   state.flashTimer = 0;
+  state.spike = null;
+  state.nextSpikeIn = 4.2;
   lastStatus = '';
   ui.midModal.classList.add('hidden');
   ui.finalReport.classList.add('hidden');
@@ -1274,6 +1282,7 @@ function finalWin() {
   state.phase = 'done';
   state.act2Time = state.tipTimer;
   state.yellHeld = false;
+  state.spike = null;
   playWinSound();
   burstConfetti();
   const total = state.act1Time + state.act2Time;
@@ -1281,11 +1290,13 @@ function finalWin() {
   ui.winRating.textContent = rating;
   updateWinKernelRow();
   ui.rTip.textContent = `${state.act2Time.toFixed(1)}s · final lag ${state.lag}/7`;
+  if (ui.rSpikes) ui.rSpikes.textContent = `${state.spikesHeld} / ${state.spikesTotal}`;
   const sim = simulate(state.pulse, state.sim);
   ui.rSplit.textContent = `3 human clients ${sim.stakeSplit.humanPct.toFixed(0)}% · ${sim.params.systems} AI provers ${sim.stakeSplit.aiPct.toFixed(0)}%`;
   ui.winStats.textContent =
     `Stage 1  ${state.act1Time.toFixed(1)}s   beat Rust · Rattle ${TARGET_MS} ms vs Rust ${RUST_MS} ms\n` +
     `Stage 2  ${state.act2Time.toFixed(1)}s   on tip · 0 critical bugs\n` +
+    `Slot spikes  ${state.spikesHeld} held / ${state.spikesTotal} hit  ·  held = kept lag after a burst\n` +
     `Yelling  ${state.yellSeconds.toFixed(1)}s total  ·  peak ${Math.min(140, Math.round(state.peakYell * 100))}%\n` +
     `Network at ${sim.params.ai}% Rattle stake: ${sim.effectiveSlotMs.toFixed(1)} ms slot · ${fmt(sim.projectedTps)} TPS (${signed(sim.tpsDeltaPct)}%)`;
   ui.finalReport.classList.remove('hidden');
@@ -1305,7 +1316,9 @@ function burstConfetti() {
 
 function updateRattleHud() {
   const act2 = state.act === 2 || state.phase === 'act2' || state.phase === 'done';
+  const spike = state.spike;
   ui.bar.classList.toggle('act2', act2);
+  if (ui.status) ui.status.classList.toggle('alert', !!spike);
 
   if (!act2) {
     const ms = START_MS + (TARGET_MS - START_MS) * state.progress;
@@ -1329,7 +1342,8 @@ function updateRattleHud() {
   } else if (state.phase === 'mid') {
     status = 'Rust beaten. next: keep the client on tip.';
   } else if (state.phase === 'act2') {
-    if (state.flashTimer > 0) status = 'FELL OFF TIP — YELL HARDER';
+    if (spike) status = `SLOT SPIKE — KEEP YELLING ${Math.max(0, spike.dur - spike.t).toFixed(1)}s`;
+    else if (state.flashTimer > 0) status = 'FELL OFF TIP — YELL HARDER';
     else if (state.lag <= 2) status = 'on tip. agents are cooking.';
     else if (state.lag >= 5) status = 'falling behind the tip — YELL';
     else status = 'closing the gap... keep yelling';
@@ -1381,18 +1395,55 @@ function updateRattleGame(dt) {
       }
     } else {
       if (state.yell > 0.5) state.yellSeconds += dt;
-      state.slotTimer -= dt;
+
+      if (!state.spike) {
+        state.nextSpikeIn -= dt;
+        if (state.nextSpikeIn <= 0 && state.tipTimer > 1.2 && state.tipTimer < ACT2_GOAL - 3) {
+          state.spike = { t: 0, dur: 2.6, fails: 0 };
+          spawnFloat('SLOT SPIKE', false);
+          buzzSound();
+        }
+      }
+      if (state.spike) {
+        state.spike.t += dt;
+        if (state.spike.t >= state.spike.dur) {
+          state.spikesTotal++;
+          if (state.spike.fails === 0) {
+            state.spikesHeld++;
+            spawnFloat('SPIKE HELD', true);
+            chime(7);
+          } else {
+            spawnFloat('SPIKE MISSED', false);
+          }
+          state.spike = null;
+          state.nextSpikeIn = 4.4 + Math.random() * 1.4;
+        }
+      }
+
+      const ramp = Math.min(1, state.tipTimer / ACT2_GOAL);
+      const slotDur = SLOT_INTERVAL * (1 - 0.26 * ramp);
+      state.slotTimer -= dt * (state.spike ? 1.8 : 1);
       if (state.slotTimer <= 0) {
-        state.slotTimer += SLOT_INTERVAL;
+        state.slotTimer += slotDur;
         state.slotNum += state.slotStep;
         spawnTipBlock();
         tickSound();
-        if (state.yell >= 0.55) state.lag = Math.max(0, state.lag - 1);
-        else state.lag = Math.min(7, state.lag + 1);
+        const need = state.spike ? 0.72 : 0.55;
+        if (state.yell >= need) state.lag = Math.max(0, state.lag - 1);
+        else {
+          state.lag = Math.min(7, state.lag + 1);
+          if (state.spike) state.spike.fails++;
+        }
         if (state.lag >= 7) {
           state.lag = 2; state.tipTimer = 0; state.flashTimer = 1.7; buzzSound();
+          if (state.spike) {
+            state.spikesTotal++;
+            state.spike = null;
+            state.nextSpikeIn = 4.5;
+          }
         }
       }
+
       if (state.lag <= 2) state.tipTimer += dt;
       else state.tipTimer = Math.max(0, state.tipTimer - dt * 1.5);
       if (state.tipTimer >= ACT2_GOAL) {
@@ -1456,6 +1507,7 @@ function updateWorld(dt, t) {
     rattleTower.scale.x = thick;
     rattleTower.scale.z = thick;
     const col = WC.cRed.clone().lerp(WC.cGold, state.simdCount / 8);
+    if (state.spike) col.lerp(WC.cGold, 0.5 + 0.5 * Math.abs(Math.sin(t * 12)));
     rattleTower.material.emissive.copy(col);
     rattleTower.material.emissiveIntensity = 0.45 + state.simdCount * 0.11 + yell * 2.2 + (celebrate ? 0.9 : 0);
     rattleHalo.position.y = 0.22 + tall * 0.82;

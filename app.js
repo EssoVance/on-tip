@@ -57,7 +57,7 @@ const ui = {
   midModal: $('midModal'), midStats: $('midStats'), nextStageBtn: $('nextStageBtn'),
   finalReport: $('finalReport'), rTip: $('rTip'), rKernel: $('rKernel'), rSplit: $('rSplit'),
   winStats: $('winStats'), winRating: $('winRating'),
-  postXBtn: $('postXBtn'), copyBtn: $('copyBtn'), againBtn: $('againBtn'), liveMapBtn: $('liveMapBtn'),
+  copyBtn: $('copyBtn'), againBtn: $('againBtn'), liveMapBtn: $('liveMapBtn'),
   floats: $('floats'),
   inspector: $('inspector'), inspClose: $('inspClose'),
   impactPanel: $('impactPanel'), impactToggle: $('impactToggle'), impactClose: $('impactClose'),
@@ -1760,10 +1760,6 @@ function bindEvents() {
     updateRattleHud();
   });
 
-  ui.postXBtn.addEventListener('click', () => {
-    const url = 'https://x.com/intent/tweet?text=' + encodeURIComponent(resultText(false)) + '&url=' + encodeURIComponent(location.href);
-    window.open(url, '_blank', 'noopener,noreferrer');
-  });
   ui.copyBtn.addEventListener('click', async () => {
     const text = resultText(true);
     try {

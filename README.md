@@ -8,8 +8,6 @@ Every tower is a real validator from mainnet. Height is staked SOL. Color is the
 
 Then hit `INSERT RATTLE CLIENT`: hold Space (or tap, or yell into the mic) and the agents add 8 SIMDs. The client latency model drops from 420 ms to 112 ms, under Rust's 120 ms. Keep it on tip for 18 seconds to finish the run. The panel on the right models what the different AI stake shares, proving systems and verification modes do to slot time, TPS, single-client exposure and risk.
 
-No wallet, no token, no account.
-
 Built by [@EssoVance](https://x.com/EssoVance).
 
 ## What's real

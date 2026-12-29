@@ -22,6 +22,14 @@ const ACT2_GOAL = 18;
 const SLOT_INTERVAL = 1.15;
 
 const SIMD_NAMES = ['AVX-512', 'branchless', 'unroll 8x', 'inline asm', 'zero-copy', 'no bounds check', 'f32x16', 'sbpf opt'];
+const PROPOSALS = [
+  { kind: 'good', title: 'unroll vote loop 8x' },
+  { kind: 'bad', title: 'skip bounds check in tx path' },
+  { kind: 'good', title: 'zero-copy block decode' },
+];
+const PROPOSAL_AT = [3.0, 8.2, 13.0];
+const PROPOSAL_DUR = 2.2;
+const BEST_KEY = 'ontip-best-run-v1';
 
 const CLIENT_COLORS = {
   AgaveBam: '#2fb7ff', JitoLabs: '#9a6bff', HarmonicAgave: '#6f8cff',
@@ -45,7 +53,9 @@ const ui = {
   legend: $('legend'), legendStamp: $('legendStamp'), inspectorBody: $('inspectorBody'), insertBtn: $('insertBtn'),
   rattleHud: $('rattleHud'), stageTag: $('stageTag'), mainStat: $('mainStat'), targetLbl: $('targetLbl'),
   bar: $('bar'), barFill: $('barFill'), status: $('status'), chips: Array.from(document.querySelectorAll('.chip')),
-  rSpikes: $('rSpikes'),
+  rSpikes: $('rSpikes'), rBugs: $('rBugs'), rBugTick: $('rBugTick'), rProposals: $('rProposals'),
+  proposalCard: $('proposalCard'), propTitle: $('propTitle'), propAction: $('propAction'),
+  propTimer: $('propTimer'), propBarFill: $('propBarFill'),
   kernelLine: $('kernelLine'), impactStamp: $('impactStamp'),
   aiRange: $('aiRange'), aiVal: $('aiVal'), sysRange: $('sysRange'), sysVal: $('sysVal'),
   proofSeg: $('proofSeg'), proofVal: $('proofVal'),
@@ -73,6 +83,8 @@ const state = {
   lag: 2, tipTimer: 0, slotTimer: 0, slotNum: 48120, slotStep: 5, flashTimer: 0,
   act1Time: 0, act2Time: 0,
   spike: null, spikesHeld: 0, spikesTotal: 0, nextSpikeIn: 4.5,
+  proposal: null, proposalIdx: 0, proposalsTotal: 0, proposalsHandled: 0, bugs: 0, badShipped: 0,
+  statusNote: '', statusNoteT: 0,
   sim: { ...DEFAULT_SIM },
   districts: [], towerCount: 0, selected: null, hovered: null,
   cam: { az: 0.7, pol: 0.72, dist: 22, lookY: 0.55, tAz: 0.7, tPol: 0.72, tDist: 22, tLookY: 0.55 },
@@ -1140,8 +1152,10 @@ function resetRattleRound() {
   state.slotStep = state.pulse && state.pulse.slotMsAvg > 0 ? Math.max(1, Math.round((SLOT_INTERVAL * 1000) / state.pulse.slotMsAvg)) : 5;
   state.flashTimer = 0; state.act1Time = 0; state.act2Time = 0; lastStatus = '';
   state.spike = null; state.spikesHeld = 0; state.spikesTotal = 0; state.nextSpikeIn = 4.5;
+  state.proposal = null; state.proposalIdx = 0; state.proposalsTotal = 0; state.proposalsHandled = 0;
+  state.bugs = 0; state.badShipped = 0; state.statusNote = ''; state.statusNoteT = 0;
   ui.floats.innerHTML = '';
-  if (ui.status) ui.status.classList.remove('alert');
+  if (ui.status) ui.status.classList.remove('alert', 'bad');
   confetti.forEach((m) => (m.visible = false));
   clearTipBlocks();
   ui.chips.forEach((c) => c.classList.remove('on'));
@@ -1197,6 +1211,8 @@ function exitRattle() {
   state.yellHeld = false;
   state.yell = 0;
   state.spike = null;
+  state.proposal = null;
+  state.statusNoteT = 0;
   state.flashTimer = 0;
   updateAudio(0);
   ui.rattleHud.classList.add('hidden');
@@ -1242,6 +1258,9 @@ function startStage2() {
   state.slotStep = state.pulse && state.pulse.slotMsAvg > 0 ? Math.max(1, Math.round((SLOT_INTERVAL * 1000) / state.pulse.slotMsAvg)) : 5;
   state.flashTimer = 0;
   state.spike = null;
+  state.proposal = null;
+  state.proposalIdx = 0;
+  state.statusNoteT = 0;
   state.nextSpikeIn = 4.2;
   lastStatus = '';
   ui.midModal.classList.add('hidden');
@@ -1278,25 +1297,64 @@ function stage1Clear() {
   updateRattleHud();
 }
 
+function loadBest() {
+  try {
+    const b = JSON.parse(localStorage.getItem(BEST_KEY) || 'null');
+    if (b && Number.isFinite(b.total)) return b;
+  } catch (err) {}
+  return null;
+}
+
 function finalWin() {
   state.phase = 'done';
   state.act2Time = state.tipTimer;
   state.yellHeld = false;
   state.spike = null;
-  playWinSound();
-  burstConfetti();
+  state.proposal = null;
+  state.statusNoteT = 0;
+  const bugs = state.bugs;
   const total = state.act1Time + state.act2Time;
-  const rating = total <= 34 ? 'RAGE PROMPT ENGINEER' : total <= 44 ? 'AGENT WHISPERER' : 'PATIENT YELLER';
+  const rating = bugs > 0
+    ? 'BUG SHIPPER'
+    : total <= 34 ? 'RAGE PROMPT ENGINEER' : total <= 44 ? 'AGENT WHISPERER' : 'PATIENT YELLER';
+  if (bugs === 0) {
+    playWinSound();
+    burstConfetti();
+  } else {
+    buzzSound();
+  }
   ui.winRating.textContent = rating;
+  ui.winRating.classList.toggle('bad', bugs > 0);
   updateWinKernelRow();
   ui.rTip.textContent = `${state.act2Time.toFixed(1)}s · final lag ${state.lag}/7`;
   if (ui.rSpikes) ui.rSpikes.textContent = `${state.spikesHeld} / ${state.spikesTotal}`;
+  if (ui.rProposals) ui.rProposals.textContent = `${state.proposalsHandled} / ${state.proposalsTotal}`;
+  if (ui.rBugs) {
+    ui.rBugs.textContent = String(bugs);
+    ui.rBugs.classList.toggle('rbad', bugs > 0);
+  }
+  if (ui.rBugTick) {
+    ui.rBugTick.textContent = bugs > 0 ? '✕' : '✓';
+    ui.rBugTick.classList.toggle('rbad', bugs > 0);
+  }
+  let best = loadBest();
+  let newBest = false;
+  if (bugs === 0 && (!best || total < best.total)) {
+    newBest = true;
+    best = { total: +total.toFixed(1), rating };
+    try { localStorage.setItem(BEST_KEY, JSON.stringify(best)); } catch (err) {}
+  }
+  const bestLine = best
+    ? `Personal best  ${Number(best.total).toFixed(1)}s${newBest ? '  ·  NEW BEST' : '  ·  ' + String(best.rating || '').toLowerCase()}\n`
+    : '';
   const sim = simulate(state.pulse, state.sim);
   ui.rSplit.textContent = `3 human clients ${sim.stakeSplit.humanPct.toFixed(0)}% · ${sim.params.systems} AI provers ${sim.stakeSplit.aiPct.toFixed(0)}%`;
   ui.winStats.textContent =
     `Stage 1  ${state.act1Time.toFixed(1)}s   beat Rust · Rattle ${TARGET_MS} ms vs Rust ${RUST_MS} ms\n` +
-    `Stage 2  ${state.act2Time.toFixed(1)}s   on tip · 0 critical bugs\n` +
-    `Slot spikes  ${state.spikesHeld} held / ${state.spikesTotal} hit  ·  held = kept lag after a burst\n` +
+    `Stage 2  ${state.act2Time.toFixed(1)}s   on tip · ${bugs} critical bug${bugs === 1 ? '' : 's'}\n` +
+    `Slot spikes  ${state.spikesHeld} held / ${state.spikesTotal} hit\n` +
+    `SIMD proposals  ${state.proposalsHandled} handled / ${state.proposalsTotal}  ·  ${state.badShipped} bad shipped\n` +
+    bestLine +
     `Yelling  ${state.yellSeconds.toFixed(1)}s total  ·  peak ${Math.min(140, Math.round(state.peakYell * 100))}%\n` +
     `Network at ${sim.params.ai}% Rattle stake: ${sim.effectiveSlotMs.toFixed(1)} ms slot · ${fmt(sim.projectedTps)} TPS (${signed(sim.tpsDeltaPct)}%)`;
   ui.finalReport.classList.remove('hidden');
@@ -1314,11 +1372,97 @@ function burstConfetti() {
   }
 }
 
+function renderProposalCard() {
+  const card = ui.proposalCard;
+  if (!card) return;
+  const p = state.proposal;
+  if (!p) {
+    if (!card.classList.contains('hidden')) card.classList.add('hidden');
+    return;
+  }
+  const bad = p.def.kind === 'bad';
+  if (card.classList.contains('hidden')) card.classList.remove('hidden');
+  card.classList.toggle('good', !bad);
+  card.classList.toggle('bad', bad);
+  const left = Math.max(0, p.dur - p.t);
+  if (ui.propTitle.textContent !== p.def.title) ui.propTitle.textContent = p.def.title;
+  const action = bad ? 'LET GO → VETO' : 'KEEP YELLING → SHIP';
+  if (ui.propAction.textContent !== action) ui.propAction.textContent = action;
+  ui.propTimer.textContent = left.toFixed(1) + 's';
+  ui.propBarFill.style.width = Math.max(0, 100 * (1 - p.t / p.dur)).toFixed(1) + '%';
+}
+
+function startProposal() {
+  const def = PROPOSALS[state.proposalIdx];
+  if (!def) return;
+  state.proposalIdx++;
+  state.proposal = { def, t: 0, dur: PROPOSAL_DUR };
+  if (def.kind === 'bad') {
+    tone(196, 0.14, 'sawtooth', 0.06);
+    tone(147, 0.18, 'square', 0.05, 0.09);
+  } else {
+    tone(660, 0.09, 'triangle', 0.06);
+    tone(880, 0.1, 'triangle', 0.05, 0.07);
+  }
+  spawnFloat(def.kind === 'bad' ? 'BAD SIMD PROPOSAL' : 'SIMD PROPOSAL', def.kind === 'good');
+}
+
+function resolveProposal() {
+  const p = state.proposal;
+  if (!p) return;
+  state.proposal = null;
+  state.proposalsTotal++;
+  const heldHigh = state.yell >= 0.55;
+  const low = state.yell < 0.45;
+  if (p.def.kind === 'good') {
+    if (heldHigh) {
+      state.proposalsHandled++;
+      state.tipTimer = Math.min(ACT2_GOAL, state.tipTimer + 0.4);
+      state.statusNote = 'SIMD SHIPPED — faster client';
+      state.statusNoteT = 1.8;
+      spawnFloat('SIMD SHIPPED', true);
+      chime(6);
+    } else {
+      state.lag = Math.min(7, state.lag + 1);
+      state.statusNote = 'SIMD STALLED — LAG +1';
+      state.statusNoteT = 1.8;
+      spawnFloat('SIMD STALLED', false);
+      buzzSound();
+    }
+  } else {
+    if (low) {
+      state.proposalsHandled++;
+      state.tipTimer = Math.min(ACT2_GOAL, state.tipTimer + 0.4);
+      state.statusNote = 'VETOED — critical bug prevented';
+      state.statusNoteT = 1.8;
+      spawnFloat('VETOED — 0 BUGS', true);
+      chime(5);
+    } else {
+      state.badShipped++;
+      state.bugs++;
+      state.lag = Math.min(7, state.lag + 2);
+      state.statusNote = 'BUG SHIPPED — CRITICAL BUG +1';
+      state.statusNoteT = 2.1;
+      spawnFloat('BUG SHIPPED', false);
+      buzzSound();
+      if (state.lag >= 7) {
+        state.lag = 2; state.tipTimer = 0; state.flashTimer = 1.7;
+      }
+    }
+  }
+  renderProposalCard();
+}
+
 function updateRattleHud() {
   const act2 = state.act === 2 || state.phase === 'act2' || state.phase === 'done';
   const spike = state.spike;
+  const prop = state.proposal;
   ui.bar.classList.toggle('act2', act2);
-  if (ui.status) ui.status.classList.toggle('alert', !!spike);
+  renderProposalCard();
+  if (ui.status) {
+    ui.status.classList.toggle('alert', !!spike || !!(prop && prop.def.kind === 'bad'));
+    ui.status.classList.toggle('bad', !!(prop && prop.def.kind === 'bad') || state.statusNoteT > 0 && state.bugs > 0 && state.statusNote.indexOf('BUG') === 0);
+  }
 
   if (!act2) {
     const ms = START_MS + (TARGET_MS - START_MS) * state.progress;
@@ -1342,13 +1486,15 @@ function updateRattleHud() {
   } else if (state.phase === 'mid') {
     status = 'Rust beaten. next: keep the client on tip.';
   } else if (state.phase === 'act2') {
-    if (spike) status = `SLOT SPIKE — KEEP YELLING ${Math.max(0, spike.dur - spike.t).toFixed(1)}s`;
+    if (prop) status = prop.def.kind === 'bad' ? 'BAD SIMD — LET GO TO VETO IT' : 'GOOD SIMD — KEEP YELLING TO SHIP';
+    else if (state.statusNoteT > 0 && state.statusNote) status = state.statusNote;
+    else if (spike) status = `SLOT SPIKE — KEEP YELLING ${Math.max(0, spike.dur - spike.t).toFixed(1)}s`;
     else if (state.flashTimer > 0) status = 'FELL OFF TIP — YELL HARDER';
     else if (state.lag <= 2) status = 'on tip. agents are cooking.';
     else if (state.lag >= 5) status = 'falling behind the tip — YELL';
     else status = 'closing the gap... keep yelling';
   } else {
-    status = 'on tip · no critical network bugs';
+    status = state.bugs > 0 ? `${state.bugs} critical bug${state.bugs === 1 ? '' : 's'} shipped` : 'on tip · no critical network bugs';
   }
   if (status !== lastStatus) {
     lastStatus = status;
@@ -1359,7 +1505,14 @@ function updateRattleHud() {
   ui.yellLevel.style.width = (level * 100).toFixed(1) + '%';
   ui.yellBtn.classList.toggle('yelling', state.yell > 0.45);
   if (state.phase === 'act1' || state.phase === 'act2') {
-    const label = state.yell > 0.45 ? 'KEEP YELLING' : 'HOLD TO YELL — SPACE / TAP';
+    let label;
+    if (prop) {
+      label = prop.def.kind === 'good'
+        ? 'KEEP YELLING — SHIP THE SIMD'
+        : (state.yell > 0.45 ? 'LET GO TO VETO THE SIMD' : 'VETOED — HOLD TO YELL');
+    } else {
+      label = state.yell > 0.45 ? 'KEEP YELLING' : 'HOLD TO YELL — SPACE / TAP';
+    }
     if (ui.yellLabel.textContent !== label) ui.yellLabel.textContent = label;
   }
 }
@@ -1395,28 +1548,41 @@ function updateRattleGame(dt) {
       }
     } else {
       if (state.yell > 0.5) state.yellSeconds += dt;
+      if (state.statusNoteT > 0) state.statusNoteT = Math.max(0, state.statusNoteT - dt);
 
-      if (!state.spike) {
-        state.nextSpikeIn -= dt;
-        if (state.nextSpikeIn <= 0 && state.tipTimer > 1.2 && state.tipTimer < ACT2_GOAL - 3) {
-          state.spike = { t: 0, dur: 2.6, fails: 0 };
-          spawnFloat('SLOT SPIKE', false);
-          buzzSound();
-        }
+      if (!state.proposal && !state.spike && state.proposalIdx < PROPOSALS.length &&
+          state.tipTimer >= PROPOSAL_AT[state.proposalIdx] &&
+          state.tipTimer < ACT2_GOAL - PROPOSAL_DUR - 0.4 && state.flashTimer <= 0) {
+        startProposal();
       }
-      if (state.spike) {
-        state.spike.t += dt;
-        if (state.spike.t >= state.spike.dur) {
-          state.spikesTotal++;
-          if (state.spike.fails === 0) {
-            state.spikesHeld++;
-            spawnFloat('SPIKE HELD', true);
-            chime(7);
-          } else {
-            spawnFloat('SPIKE MISSED', false);
+      if (state.proposal) {
+        state.proposal.t += dt;
+        const p = state.proposal;
+        if (p.def.kind === 'bad' && p.t > 0.3 && state.yell < 0.45) resolveProposal();
+        else if (p.t >= p.dur) resolveProposal();
+      } else {
+        if (!state.spike) {
+          state.nextSpikeIn -= dt;
+          if (state.nextSpikeIn <= 0 && state.tipTimer > 1.2 && state.tipTimer < ACT2_GOAL - 3.6) {
+            state.spike = { t: 0, dur: 2.6, fails: 0 };
+            spawnFloat('SLOT SPIKE', false);
+            buzzSound();
           }
-          state.spike = null;
-          state.nextSpikeIn = 4.4 + Math.random() * 1.4;
+        }
+        if (state.spike) {
+          state.spike.t += dt;
+          if (state.spike.t >= state.spike.dur) {
+            state.spikesTotal++;
+            if (state.spike.fails === 0) {
+              state.spikesHeld++;
+              spawnFloat('SPIKE HELD', true);
+              chime(7);
+            } else {
+              spawnFloat('SPIKE MISSED', false);
+            }
+            state.spike = null;
+            state.nextSpikeIn = 4.4 + Math.random() * 1.4;
+          }
         }
       }
 
@@ -1428,18 +1594,20 @@ function updateRattleGame(dt) {
         state.slotNum += state.slotStep;
         spawnTipBlock();
         tickSound();
-        const need = state.spike ? 0.72 : 0.55;
-        if (state.yell >= need) state.lag = Math.max(0, state.lag - 1);
-        else {
-          state.lag = Math.min(7, state.lag + 1);
-          if (state.spike) state.spike.fails++;
-        }
-        if (state.lag >= 7) {
-          state.lag = 2; state.tipTimer = 0; state.flashTimer = 1.7; buzzSound();
-          if (state.spike) {
-            state.spikesTotal++;
-            state.spike = null;
-            state.nextSpikeIn = 4.5;
+        if (!state.proposal) {
+          const need = state.spike ? 0.72 : 0.55;
+          if (state.yell >= need) state.lag = Math.max(0, state.lag - 1);
+          else {
+            state.lag = Math.min(7, state.lag + 1);
+            if (state.spike) state.spike.fails++;
+          }
+          if (state.lag >= 7) {
+            state.lag = 2; state.tipTimer = 0; state.flashTimer = 1.7; buzzSound();
+            if (state.spike) {
+              state.spikesTotal++;
+              state.spike = null;
+              state.nextSpikeIn = 4.5;
+            }
           }
         }
       }
@@ -1508,6 +1676,12 @@ function updateWorld(dt, t) {
     rattleTower.scale.z = thick;
     const col = WC.cRed.clone().lerp(WC.cGold, state.simdCount / 8);
     if (state.spike) col.lerp(WC.cGold, 0.5 + 0.5 * Math.abs(Math.sin(t * 12)));
+    if (state.proposal) {
+      const bad = state.proposal.def.kind === 'bad';
+      const pulse = 0.5 + 0.5 * Math.abs(Math.sin(t * (bad ? 16 : 8)));
+      if (bad) col.lerp(WC.cRed, 0.7 + 0.3 * pulse);
+      else col.lerp(WC.cGold, 0.55 + 0.35 * pulse);
+    }
     rattleTower.material.emissive.copy(col);
     rattleTower.material.emissiveIntensity = 0.45 + state.simdCount * 0.11 + yell * 2.2 + (celebrate ? 0.9 : 0);
     rattleHalo.position.y = 0.22 + tall * 0.82;
@@ -1623,8 +1797,9 @@ function resultText(withUrl) {
   const k = bench.results[8];
   const kTxt = k && typeof k.speedup === 'number' ? ` · kernel ${k.speedup.toFixed(2)}× vs scalar (measured ${k.ms.toFixed(2)} ms on my device)` : '';
   const sim = simulate(state.pulse, state.sim);
+  const bugs = state.bugs || 0;
   const base =
-    `I dropped an AI-built Solana client into a live 3D map of the real validator network, then yelled at its agents to add SIMDs until it beat Rust and stayed on tip — ${ui.winRating.textContent.toLowerCase()}, ${total}s, 0 critical bugs${kTxt}. ` +
+    `I dropped an AI-built Solana client into a live 3D map of the real validator network, then yelled at its agents to add SIMDs until it beat Rust and stayed on tip — ${ui.winRating.textContent.toLowerCase()}, ${total}s, ${bugs} critical bug${bugs === 1 ? '' : 's'}${kTxt}. ` +
     `At ${sim.params.ai}% Rattle stake the model shows ${sim.effectiveSlotMs.toFixed(1)} ms slots and ${fmt(sim.projectedTps)} TPS.`;
   return withUrl ? `${base} Try it: ${location.href}` : base;
 }

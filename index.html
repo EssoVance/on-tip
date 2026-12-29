@@ -100,6 +100,11 @@
         <div class="marker"><span>RUST</span></div>
       </div>
       <div id="status">the agents suck at performance &mdash; Agave is at 120 ms</div>
+      <div id="proposalCard" class="proposal hidden">
+        <div class="propHead"><span class="propKicker">SIMD PROPOSAL</span><span class="propAction" id="propAction">KEEP YELLING &rarr; SHIP</span></div>
+        <div class="propBody"><b id="propTitle">unroll vote loop 8x</b><span class="propTimer" id="propTimer">2.2s</span></div>
+        <div class="propBar"><div id="propBarFill"></div></div>
+      </div>
       <div class="simds" id="simds">
         <span class="chip">AVX-512</span>
         <span class="chip">branchless</span>
@@ -169,7 +174,8 @@
         112 ms, under Rust's 120 ms. Every SIMD step switches a real JavaScript kernel that is benchmarked on your
         device.<br /><br />
         <b>Stage 2 — stay on tip.</b> Blocks arrive faster as the run goes on, and short slot spikes hit the client.
-        Keep yelling or the client falls behind the tip.<br /><br />
+        Keep yelling or the client falls behind the tip. SIMD proposals drop mid-run: keep yelling to ship a good one,
+        let go to veto a bad one before it ships a critical bug.<br /><br />
         <b>Why:</b> the impact panel models 3 human clients holding ~80% of stake and N AI clients in different proving
         systems holding the rest, with AnTT proofs and adversarial QA as verification guardrails. Rattle numbers are a
         disclosed model, not a real client run.
@@ -190,7 +196,8 @@
       <div class="modalStat" id="midStats">Rattle 112 ms &middot; Rust 120 ms &middot; 8/8 SIMDs</div>
       <p class="modalDesc">
         Next: keep the client on tip. Blocks arrive faster as the run goes on and slot spikes hit the client — keep
-        the yell up or lag builds. Hold lag under 2 for 18 seconds to finish the run.
+        the yell up or lag builds. SIMD proposals drop in: keep yelling to ship the good ones, let go to veto the bad
+        ones. Hold lag under 2 for 18 seconds to finish the run.
       </p>
       <div class="btns">
         <button id="nextStageBtn" class="btn primary">STAGE 2 — STAY ON TIP</button>
@@ -208,8 +215,9 @@
         <div class="reportRow"><span class="tick">&#10003;</span><span class="rname">Stayed on tip</span><span class="rval" id="rTip">18.0s &middot; lag under 2</span></div>
         <div class="reportRow"><span class="tick">&#10003;</span><span class="rname">Kernel bench</span><span class="rval" id="rKernel">measuring&hellip;</span></div>
         <div class="reportRow"><span class="tick">&#10003;</span><span class="rname">Stake split</span><span class="rval" id="rSplit">3 human clients 80% &middot; 3 AI provers 20%</span></div>
-        <div class="reportRow"><span class="tick">&#10003;</span><span class="rname">Critical network bugs</span><span class="rval">0</span></div>
+        <div class="reportRow"><span class="tick" id="rBugTick">&#10003;</span><span class="rname">Critical network bugs</span><span class="rval" id="rBugs">0</span></div>
         <div class="reportRow"><span class="tick">&#10003;</span><span class="rname">Slot spikes held</span><span class="rval" id="rSpikes">0 / 0</span></div>
+        <div class="reportRow"><span class="tick">&#10003;</span><span class="rname">SIMD proposals</span><span class="rval" id="rProposals">0 / 0</span></div>
       </div>
       <div id="winStats" class="winStats"></div>
       <div id="winRating" class="winRating"></div>

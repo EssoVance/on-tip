@@ -6,7 +6,7 @@ Live 3D map of Solana's validator network, plus a playable Rattle client sim on 
 
 Every tower is a real validator from mainnet. Height is staked SOL. Color is the client software the node reports in gossip. Tap or hover a tower to see its client, stake, commission, version and how many slots behind the chain tip its last vote is.
 
-Then hit `INSERT RATTLE CLIENT`: hold Space (or tap, or yell into the mic) and the agents add 8 SIMDs. The client latency model drops from 420 ms to 112 ms, under Rust's 120 ms. Keep it on tip for 18 seconds to finish the run; blocks arrive faster over time and short slot spikes hit the client, so the yell has to stay up. The panel on the right models what the different AI stake shares, proving systems and verification modes do to slot time, TPS, single-client exposure and risk.
+Then hit `INSERT RATTLE CLIENT`: hold Space (or tap, or yell into the mic) and the agents add 8 SIMDs. The client latency model drops from 420 ms to 112 ms, under Rust's 120 ms. Keep it on tip for 18 seconds to finish the run; blocks arrive faster over time and short slot spikes hit the client, so the yell has to stay up. SIMD proposals drop mid-run: keep yelling to ship the good ones, let go to veto the bad ones before they ship a critical bug (top rating requires zero bugs). The panel on the right models what the different AI stake shares, proving systems and verification modes do to slot time, TPS, single-client exposure and risk.
 
 Built by [@EssoVance](https://x.com/EssoVance).
 

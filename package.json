@@ -1,6 +1,6 @@
 {
   "name": "on-tip",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "Live 3D map of Solana validators + a playable Rattle client sim.",

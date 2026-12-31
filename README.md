@@ -19,7 +19,7 @@ Built by [@EssoVance](https://x.com/EssoVance). Desktop-first, works on mobile.
 - Green proposal: keep yelling. Red proposal: let go. Amber slot spike: keep yelling. Keep lag low to stay on tip.
 - Drag the sliders on the right and watch the network numbers move.
 
-## What's real
+## Live Data vs. Simulation
 
 - Validators, stake, client shares and live tip lag come from mainnet. `clientId` and `version` are self-reported by node operators.
 - The kernel benchmark runs in a Web Worker on your device; the speedup is measured, not simulated.

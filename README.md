@@ -1,25 +1,30 @@
 # ON TIP
 
-Live 3D map of Solana's validator network, plus a playable Rattle client sim on top of it.
+**Live:** https://on-tip.vercel.app · jump straight into the sim: https://on-tip.vercel.app/?rattle=1
 
-**Live:** https://on-tip.vercel.app
+A live 3D map of Solana's validator network that doubles as a playable client simulator.
 
-Every tower is a real validator from mainnet. Height is staked SOL. Color is the client software the node reports in gossip. Tap or hover a tower to see its client, stake, commission, version and how many slots behind the chain tip its last vote is.
+Every tower is a real validator on mainnet. Height is staked SOL. Color is the client software the node reports in gossip. Hover or tap a tower to inspect its client, stake, share of the network, commission, version and tip lag (how many slots behind the chain tip its last vote is). The map polls a single JSON-RPC batch every 5 seconds.
 
-Then hit `INSERT RATTLE CLIENT`: hold Space (or tap, or yell into the mic) and the agents add 8 SIMDs. The client latency model drops from 420 ms to 112 ms, under Rust's 120 ms. Keep it on tip for 18 seconds to finish the run; blocks arrive faster over time and short slot spikes hit the client, so the yell has to stay up. SIMD proposals drop mid-run: keep yelling to ship the good ones, let go to veto the bad ones before they ship a critical bug (top rating requires zero bugs). The panel on the right models what the different AI stake shares, proving systems and verification modes do to slot time, TPS, single-client exposure and risk.
+Then hit **INSERT RATTLE CLIENT →** and the map becomes a game. Hold Space (or tap anywhere, or yell into the mic) and your four AI agents start adding SIMDs to the client. The modeled client latency drops from 420 ms toward 112 ms, under Rust's 120 ms. Each SIMD unlock benchmarks a real clamp-and-sum kernel in a Web Worker on your device, so the speedup you see is measured on your machine.
 
-Built by [@EssoVance](https://x.com/EssoVance).
+Stage 2 is staying on tip for 18 seconds. Blocks arrive faster over time, slot spikes hit mid-run and the yell has to stay up. Three SIMD proposals drop per run: two are good (keep yelling to ship them), one is bad (let go to veto it before it ships a critical bug). Shipping the bad one adds a critical network bug to your final report. Keep it clean and the report reads 0 critical bugs, with a rating, a personal best, and the measured kernel speedup.
+
+The **NETWORK IMPACT** panel shows what changing the AI stake share, the number of proving systems, and the verification mode does to effective slot time, projected TPS, AI-side bug risk and max client exposure. The inputs are live mainnet averages; the model is disclosed below.
+
+Built by [@EssoVance](https://x.com/EssoVance). Desktop-first, works on mobile.
 
 ## What's real
 
-- **Validators, stake, clients.** One JSON-RPC batch every 5s against mainnet: `getSlot`, `getEpochInfo`, `getRecentPerformanceSamples(45)`, `getVoteAccounts`, `getClusterNodes`. Vote-account `activatedStake` is joined to the gossip node by `nodePubkey` to read `clientId` (AgaveBam, JitoLabs, HarmonicAgave, Firedancer, FireBAM, ...). `clientId` and `version` are self-reported by node operators.
-- **Tip lag.** For each validator `lag = slot - lastVote`, straight from `getVoteAccounts`. Active validators sit at 0-8 slots behind; delinquent ones sit thousands behind. The inspector shows it per tower.
-- **Kernel benchmark.** Every SIMD unlock switches a real clamp-and-sum kernel over 1.5M Float32 elements, run in a Web Worker on the viewer's device. Level 0 is a branchy scalar loop; levels 1-8 are branchless abs-clamp versions with different unroll / accumulator counts. Each level is timed interleaved against the scalar baseline (11 rounds, alternating order, median) so the printed speedup is measured on that machine, not hardcoded. Typical speedup at 8/8 is around 2x.
-- **Live inputs.** Agave baseline slot time and TPS for the impact panel come from the live performance samples.
+- **Validators, stake, clients.** One JSON-RPC batch every 5s against mainnet: `getSlot`, `getEpochInfo`, `getRecentPerformanceSamples(45)`, `getVoteAccounts`, `getClusterNodes`. Vote-account `activatedStake` is joined to the gossip node by `nodePubkey` to read `clientId` (AgaveBam, JitoLabs, HarmonicAgave, HarmonicFiredancer, Firedancer, FireBAM, Agave, ...). `clientId` and `version` are self-reported by node operators.
+- **Tip lag.** For each validator `lag = slot - lastVote`, straight from `getVoteAccounts`. Active validators sit around 0-8 slots behind; delinquent ones sit thousands behind. The inspector shows it per tower.
+- **Kernel benchmark.** Every SIMD unlock switches a real clamp-and-sum kernel over 1.5M Float32 elements, run in a Web Worker on the viewer's device. Level 0 is a branchy scalar loop; levels 1-8 are branchless abs-clamp versions with different unroll and accumulator counts. Each level is timed interleaved against the scalar baseline (11 rounds, alternating order, median) so the printed speedup is measured on that machine, not hardcoded. Typical speedup at 8/8 is around 2x.
+- **Live inputs.** The Agave baseline slot time and TPS used by the impact panel come from the live performance samples.
+- **Run state.** Personal best is stored locally in your browser for 0-bug runs.
 
 ## What's a model
 
-The Rattle latency curve, prove overhead, projected slot time / TPS, AI-side risk and max-client exposure are a disclosed directional model, not a forecast and not a run of a real validator client. ON TIP does not compile Rattle, sBPF or any Rust code. "Rattle" here refers to the proposed AI-built client split (3 human clients 80% / N AI clients in different proving systems 20%, auto-added SIMDs, stay on tip); it is not Anthropic's Rattle language or toolchain.
+The Rattle latency curve, proof overhead, projected slot time and TPS, AI-side risk and max-client exposure are a disclosed directional model, not a forecast and not a run of a real validator client. ON TIP does not compile Rattle, sBPF or any Rust code. "Rattle" here refers to the proposed AI-built client split (3 human clients 80% / N AI clients in different proving systems 20%, auto-added SIMDs, stay on tip); it is not Anthropic's Rattle language or toolchain.
 
 ```
 rattle_ms           = 420 * (112/420)^(simds/8)
@@ -29,15 +34,15 @@ ai_side_bug_risk    = share * base(off=100, antt=38, antt_qa=10) / sqrt(systems)
 max_client_exposure = live_top_client_share * (1 - share)
 ```
 
-`max_client_exposure` applies the live top-client stake share to the human side, i.e. how much of the network runs one implementation family. Raising the independent AI share shrinks it; the AI-side risk row is the modeled cost of doing that without / with proofs and adversarial QA.
+`max_client_exposure` applies the live top-client stake share to the human side, i.e. how much of the network runs one implementation family. Raising the independent AI share shrinks it; the AI-side risk row is the modeled cost of doing that without or with proofs and adversarial QA. Live top client is around 38-39%, so exposure goes from that at 0% AI share down to about 19% at 50%.
 
 ## RPC usage
 
 The app is careful about quota because it may run on free-tier keys:
 
 - Polls once every 5 seconds and only while the tab is visible **and** focused. Switching tabs, minimizing, alt-tabbing, opening another app or unfocusing the window aborts the request in flight and stops polling. Coming back resumes immediately. The pill reads `PAUSED` while stopped.
-- Rendering also stops while not visible/focused.
-- On Vercel, `/api/pulse` is a cached proxy for the same batch (edge `s-maxage=5`, 4s in-memory cache). Direct browser fallback uses PublicNode then api.mainnet-beta.
+- Rendering and audio also stop while not visible or not focused.
+- On Vercel, `/api/pulse` is a cached proxy for the same batch (edge `s-maxage=5`, 4s in-memory cache). The direct browser fallback uses PublicNode then api.mainnet-beta.
 - Optional env vars (server-side only, never shipped to the browser):
 
 ```
@@ -60,7 +65,7 @@ Any static server works. On a static host `/api/pulse` is skipped and the browse
 
 ## Deploy
 
-Vercel, static + `api/pulse.js`, no build step. Root `./`, preset Other, no build command. Env vars above are optional. `og.png` and the meta tags assume the production domain `https://on-tip.vercel.app`.
+Vercel, static + `api/pulse.js`, no build step. Root `./`, preset Other, no build command. The env vars above are optional. `og.png` and the meta tags assume the production domain `https://on-tip.vercel.app`.
 
 ## Stack and files
 
@@ -68,6 +73,7 @@ Vercel, static + `api/pulse.js`, no build step. Root `./`, preset Other, no buil
 - vanilla ES modules, no bundler, no dependencies to install
 - Web Audio for the yell synth, optional mic input via AnalyserNode
 - Web Worker for the kernel benchmark
+- mobile path: reduced pixel ratio, glow sprites instead of bloom, touch controls, bottom-sheet panel, pinch zoom
 
 ```
 index.html      single page: canvas, map HUD, Rattle HUD, modals, footer
@@ -79,7 +85,7 @@ api/pulse.js    internal serverless proxy on Vercel
 og.png          1200x630 preview image
 ```
 
-Tested in Chrome at 320x568 up to 1920x1080 (and mobile / landscape viewports) with live mainnet data. Needs WebGL.
+Tested in Chrome at 320x568 up to 1920x1080, including mobile and landscape viewports, with live mainnet data. Needs WebGL.
 
 ## Planned after launch
 

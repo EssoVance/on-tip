@@ -39,8 +39,6 @@ Any static server works. On Vercel it runs as a static site plus one serverless 
 
 three.js, vanilla ES modules, no build step. Web Worker for the kernel bench, Web Audio for the yell synth and optional mic. Works on desktop and mobile.
 
-## Notes
+## License
 
-- Unofficial project. Not affiliated with Solana Labs, Anthropic, Helius or any validator operator.
-- Snapshots reflect mainnet at fetch time. Not financial or operational advice.
-- MIT license.
+MIT

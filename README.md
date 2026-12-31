@@ -1,6 +1,6 @@
 # ON TIP
 
-**Live:** https://on-tip.vercel.app
+**Live:** **[Check it out →](https://on-tip.vercel.app)**
 
 A live 3D map of Solana's validator network plus an AI-built client simulator you yell at.
 

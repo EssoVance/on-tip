@@ -12,7 +12,7 @@ The **NETWORK IMPACT** panel shows what AI stake share, proving systems and veri
 
 Built by [@EssoVance](https://x.com/EssoVance). Desktop-first, works on mobile.
 
-## How to play
+## How to use
 
 - Drag to orbit, scroll or pinch to zoom, hover or tap a tower to inspect.
 - Insert a client, then hold Space, tap, or use the mic to yell.
